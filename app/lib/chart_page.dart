@@ -17,6 +17,12 @@ import 'theme.dart';
 
 class ChartPage extends StatelessWidget {
   final List<Sample> samples;
+
+  /// الجهاز بيرد على القراية اللحظية (حتى لو مفيش قرايات محفوظة)
+  final bool deviceAnswers;
+
+  /// خطأ سحب القرايات المحفوظة (لو حصل)
+  final String? historyError;
   final int intervalSeconds;
   final int rangeHours;
   final RigComparison comparison;
@@ -24,6 +30,8 @@ class ChartPage extends StatelessWidget {
   const ChartPage({
     super.key,
     required this.samples,
+    this.deviceAnswers = false,
+    this.historyError,
     required this.intervalSeconds,
     required this.rangeHours,
     required this.comparison,
@@ -47,9 +55,14 @@ class ChartPage extends StatelessWidget {
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                   ),
                 ),
-                Text(
-                  'آخر $rangeHours ساعة • ${samples.length} قراية',
-                  style: TextStyle(fontSize: 11.5, color: mutedColor(context)),
+                Flexible(
+                  child: Text(
+                    'آخر $rangeHours ساعة من آخر قراية • ${samples.length} قراية',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(fontSize: 11.5, color: mutedColor(context)),
+                  ),
                 ),
               ],
             ),
@@ -59,7 +72,12 @@ class ChartPage extends StatelessWidget {
                 height: 200,
                 child: Center(
                   child: Text(
-                    'محتاج قرايتين على الأقل في الفترة دي علشان يرسم',
+                    samples.isEmpty && deviceAnswers
+                        ? 'الجهاز بيرد على القراية اللحظية، بس مفيش قرايات '
+                            'محفوظة راجعة من /api/history — يعني ملف السجل على '
+                            'البورد نفسه فاضي أو مش بيتكتب.'
+                        : 'محتاج قرايتين على الأقل في الفترة دي علشان يرسم',
+                    textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12, color: mutedColor(context)),
                   ),
                 ),
@@ -81,6 +99,10 @@ class ChartPage extends StatelessWidget {
       child: ListView(
         padding: EdgeInsets.fromLTRB(landscape ? 12 : 14, 8, landscape ? 12 : 14, 20),
         children: [
+          if (historyError != null) ...[
+            _historyErrorCard(context, historyError!),
+            const SizedBox(height: 12),
+          ],
           _exposureSection(context),
           const SizedBox(height: 12),
           chart,
@@ -90,6 +112,38 @@ class ChartPage extends StatelessWidget {
       ),
     );
   }
+
+  Widget _historyErrorCard(BuildContext context, String msg) => Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: kBadColor.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: kBadColor.withValues(alpha: 0.45)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.sd_card_alert_outlined, size: 18, color: kBadColor),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'مش قادر أسحب القرايات المحفوظة من البورد',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                      color: kBadColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(msg, style: const TextStyle(fontSize: 12, height: 1.5)),
+          ],
+        ),
+      );
 
   // ---------- مين بيتأثر بالجو أكتر ----------
 

@@ -65,6 +65,8 @@ class AppShellState extends State<AppShell> {
   bool _liveOn = true;
   bool _pollInFlight = false;
   bool _exporting = false;
+  String? _historyError; // خطأ سحب القرايات المحفوظة — منفصل عن خطأ الاتصال
+  DateTime? _uptimeEpoch; // لحظة تشغيل البورد بساعة الموبايل (لما مفيش نت)
   DateTime? _lastUpdate;
   int _rangeHours = 24;
   int _pollSeconds = 2;
@@ -133,6 +135,12 @@ class AppShellState extends State<AppShell> {
         _reading = r;
         _lastUpdate = _now();
         _error = null;
+        // البورد من غير نت بيبعت وقت «UP+…» — بنحسب منه لحظة التشغيل
+        // الحقيقية، وبها نبني وقت كل قراية محفوظة.
+        final up = parseUpSeconds(r.time);
+        if (r.clock == 'UP' && up != null) {
+          _uptimeEpoch = _now().subtract(Duration(seconds: up));
+        }
       });
     } on OldFirmwareException {
       if (!mounted) return;
@@ -166,14 +174,15 @@ class AppShellState extends State<AppShell> {
       if (!mounted) return;
       setState(() {
         _history = h;
-        _error = null;
+        _historyError = null;
       });
     } on ApiException catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.message);
+      // خطأ السجل بيتعرض في صفحة الرسم ومش بيتمسح بتحديث القراية اللحظية
+      setState(() => _historyError = e.message);
     } catch (_) {
       if (!mounted) return;
-      setState(() => _error = 'مش قادر أسحب القرايات — جرّب تحديث تاني');
+      setState(() => _historyError = 'مش قادر أسحب القرايات — جرّب تحديث تاني');
     }
   }
 
@@ -211,12 +220,31 @@ class AppShellState extends State<AppShell> {
   int get _interval =>
       _history?.intervalSeconds ?? _reading?.intervalSeconds ?? 300;
 
-  List<Sample> get _allSamples => _history?.samples ?? const [];
+  List<Sample> get _allSamples {
+    final raw = _history?.samples ?? const <Sample>[];
+    final epoch = _uptimeEpoch;
+    if (epoch == null) return raw;
+    return [
+      for (final s in raw)
+        if (s.time != null)
+          s
+        else if (s.upSeconds != null)
+          s.withDerivedTime(epoch.add(Duration(seconds: s.upSeconds!)))
+        else
+          s,
+    ];
+  }
+
+  /// البورد مش بيبعت وقت حقيقي وبنحسب الوقت من ساعة الموبايل
+  bool get _derivedClock => _uptimeEpoch != null && (_reading?.clock == 'UP');
 
   List<Sample> get _window => windowSamples(_allSamples, _rangeHours, _interval);
 
-  RigComparison get _comparison =>
-      compareSamples(_window, intervalSeconds: _interval);
+  RigComparison get _comparison => compareSamples(
+        _window,
+        intervalSeconds: _interval,
+        currentBoot: _reading?.boot,
+      );
 
   bool get _connected =>
       _error == null && (_reading != null || _allSamples.isNotEmpty);
@@ -266,7 +294,11 @@ class AppShellState extends State<AppShell> {
         intervalSeconds: _interval,
         rangeHours: _rangeHours,
         samples: samples,
-        comparison: compareSamples(samples, intervalSeconds: _interval),
+        comparison: compareSamples(
+          samples,
+          intervalSeconds: _interval,
+          currentBoot: _reading?.boot,
+        ),
         chartPng: png,
         clockLabel:
             _reading?.clock == 'NTP' ? 'وقت من النت' : 'عدّاد تشغيل (مفيش نت)',
@@ -325,6 +357,9 @@ class AppShellState extends State<AppShell> {
             children: [
               ReadingsPage(
                 reading: r,
+                clock: _derivedClock
+                    ? 'DERIVED'
+                    : (r?.clock ?? _history?.clock ?? ''),
                 lastUpdate: _lastUpdate,
                 error: _error,
                 loading: _loading,
@@ -335,6 +370,8 @@ class AppShellState extends State<AppShell> {
               ),
               ChartPage(
                 samples: _window,
+                deviceAnswers: _reading != null,
+                historyError: _historyError,
                 intervalSeconds: _interval,
                 rangeHours: _rangeHours,
                 comparison: _comparison,

@@ -254,8 +254,12 @@ String formatHours(double? h) {
 }
 
 /// اختيار الفترة (6 / 12 / 24 ساعة) من القرايات المحفوظة.
-/// لو الجهاز بيوقّت من النت بنفلتر بالوقت الحقيقي، ولو مفيش نت
-/// بنحسب عدد القرايات (كل قراية 5 دقايق).
+///
+/// النافذة بتتحسب **من آخر قراية راجعة من البورد** ونرجع بالزمن لورا —
+/// مفيش أي مقارنة بساعة الموبايل (DateTime.now) في أي مكان هنا.
+/// لو البورد بيوقّت من النت بنفلتر بأوقات القرايات نفسها، ولو مفيش نت
+/// (أو الوقت مش حقيقي) بنحسب عدد القرايات (كل قراية 5 دقايق) — ونفس النتيجة:
+/// آخر N ساعة من آخر قراية.
 List<Sample> windowSamples(
   List<Sample> all,
   int hours,
@@ -282,6 +286,7 @@ List<Sample> windowSamples(
 RigComparison compareSamples(
   List<Sample> samples, {
   required int intervalSeconds,
+  int? currentBoot,
 }) {
   if (samples.isEmpty) {
     return RigComparison(
@@ -291,8 +296,18 @@ RigComparison compareSamples(
     );
   }
 
+  // فلترة «آخر تشغيل» بتتعمل بس لو رقم التشغيل في السجل موثوق.
+  //
+  // الرقم اللي في آخر سطر لوحده مش دليل: لو السجل قديم أو السطر الأخير
+  // ناقص، عمود التشغيل بيطلع أرقام عشوائية، وساعتها الفلترة بتختار
+  // قراية واحدة أو اتنين وتقول «قرايات قليلة» والقرايات موجودة.
+  // المرجع الحقيقي هو رقم التشغيل اللي الجهاز بيقوله دلوقتي في /api/live.
   final lastBoot = samples.last.boot;
-  final run = samples.where((s) => s.boot == lastBoot).toList();
+  final bootTrusted = currentBoot == null || currentBoot == lastBoot;
+  var run = bootTrusted
+      ? samples.where((s) => s.boot == lastBoot).toList()
+      : samples;
+  if (run.isEmpty) run = samples;
   if (run.isEmpty) {
     return RigComparison(
       hasData: false,

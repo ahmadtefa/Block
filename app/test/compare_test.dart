@@ -1,10 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:insulation_rig/api.dart';
 import 'package:insulation_rig/compare.dart';
+import 'package:insulation_rig/fmt.dart';
 
 import 'fixtures.dart';
 
-String two(int n) => n < 10 ? '0$n' : '\$n';
+String two(int n) => n < 10 ? '0$n' : '$n';
 
 void main() {
   group('حسابات المقارنة', () {
@@ -128,6 +129,67 @@ void main() {
       expect(short.rateOf(SensorKind.foam), isNull);
       expect(short.insulationOf(SensorKind.foam), isNull);
       expect(short.exposureSummary, contains('القرايات قليلة'));
+    });
+
+    test('النافذة بتتحسب من آخر قراية على البورد مش من ساعة الموبايل', () {
+      // بورد ساعته غلط خالص: القرايات بتاريخ 2020 — لازم النافذة تشتغل
+      final start = DateTime(2020, 1, 1, 0, 0);
+      final samples = [
+        for (var i = 0; i < 288; i++)
+          Sample(
+            rawTime: fmtDeviceTime(start.add(Duration(minutes: 5 * i))),
+            boot: 1,
+            foam: 28.0 + i * 0.01,
+            normal: 30.0 + i * 0.01,
+            ambient: 33.0 + i * 0.02,
+          ),
+      ];
+      expect(windowSamples(samples, 24, 300).length, 288);
+      expect(windowSamples(samples, 12, 300).length, lessThanOrEqualTo(145));
+      expect(windowSamples(samples, 6, 300).length, greaterThan(60));
+      expect(windowSamples(samples, 6, 300).last.rawTime, samples.last.rawTime);
+      final c = compareSamples(windowSamples(samples, 6, 300),
+          intervalSeconds: 300, currentBoot: 1);
+      expect(c.hasData, isTrue);
+      expect(c.exposureSummary, isNot(contains('قليلة')));
+    });
+
+    test('قراية واحدة: مفيش معدل، والرسالة واضحة', () {
+      final one = [
+        Sample(
+          rawTime: fmtDeviceTime(DateTime(2020, 1, 1, 0, 0)),
+          boot: 1,
+          foam: 28,
+          normal: 30,
+          ambient: 33,
+        ),
+      ];
+      expect(windowSamples(one, 6, 300).length, 1);
+      final c = compareSamples(one, intervalSeconds: 300, currentBoot: 1);
+      expect(c.rateOf(SensorKind.foam), isNull);
+      expect(c.exposureSummary, contains('القرايات قليلة'));
+    });
+
+    test('وقت مشتق من عدّاد التشغيل: القرايات بتاخد وقت حقيقي', () {
+      final epoch = DateTime(2026, 12, 23, 19, 10);
+      final raw = [
+        for (var i = 0; i < 60; i++)
+          Sample(
+            rawTime: 'UP+0d00:${two(i * 5 ~/ 60)}:${two(i * 5 % 60)}',
+            boot: 4,
+            foam: 28.0 + i * 0.02,
+            normal: 30.0 + i * 0.02,
+            ambient: 33.0 + i * 0.02,
+          ),
+      ];
+      final derived = [
+        for (final s in raw)
+          s.withDerivedTime(epoch.add(Duration(seconds: s.upSeconds!))),
+      ];
+      expect(derived.first.time, isNotNull);
+      expect(derived.last.time!.isAfter(derived.first.time!), isTrue);
+      expect(derived.last.rawTime, '2026-12-23 19:14:55');
+      expect(windowSamples(derived, 6, 300).length, derived.length);
     });
 
     test('القرايات بتتقسم حسب رقم التشغيل', () {

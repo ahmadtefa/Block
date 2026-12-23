@@ -125,6 +125,25 @@ class Sample {
   int? get upSeconds => parseUpSeconds(rawTime);
 
   double? valueOf(SensorKind k) => k.valueOf(this);
+
+  /// نسخة بوقت حقيقي مشتق: البورد لما ميكونش متوصّل نت بيبعت وقت
+  /// «UP+…» (عدّاد تشغيل)، فالتطبيق بيحسب الوقت الحقيقي من وقت استقبال
+  /// القراية ناقص مدة التشغيل. كده الفلترة «آخر ٦/١٢/٢٤ ساعة» تشتغل.
+  Sample withDerivedTime(DateTime realTime) => Sample(
+        rawTime: fmtDeviceTime(realTime),
+        boot: boot,
+        foam: foam,
+        normal: normal,
+        ambient: ambient,
+        flags: flags,
+      );
+}
+
+/// 2026-12-19 05:13:45 — نفس الشكل اللي البورد بيبعته
+String fmtDeviceTime(DateTime t) {
+  String two(int n) => n < 10 ? '0$n' : '$n';
+  return '${t.year}-${two(t.month)}-${two(t.day)} '
+      '${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
 }
 
 /// قراية الجهاز الحالية — نفس الشكل في /api/live و /api/latest

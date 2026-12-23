@@ -6,7 +6,7 @@ import 'package:insulation_rig/pdf_report.dart';
 
 import 'fixtures.dart';
 
-String two(int n) => n < 10 ? '0$n' : '\$n';
+String two(int n) => n < 10 ? '0$n' : '$n';
 
 /// عدد سطور القرايات في الجدول (كل سطر بيبدأ بخلية الوقت)
 int tableRowCount(String html) =>

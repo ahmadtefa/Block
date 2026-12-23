@@ -17,6 +17,9 @@ import 'theme.dart';
 
 class ReadingsPage extends StatelessWidget {
   final Reading? reading;
+
+  /// مصدر وقت الجهاز: NTP أو UP (عدّاد تشغيل)
+  final String clock;
   final DateTime? lastUpdate;
   final String? error;
   final bool loading;
@@ -28,6 +31,7 @@ class ReadingsPage extends StatelessWidget {
   const ReadingsPage({
     super.key,
     required this.reading,
+    this.clock = '',
     required this.lastUpdate,
     required this.error,
     required this.loading,
@@ -68,6 +72,17 @@ class ReadingsPage extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _statusStrip(context),
+            if (clock == 'DERIVED' || clock == 'UP') ...[
+              const SizedBox(height: 2),
+              Text(
+                clock == 'DERIVED'
+                    ? 'البورد مش متوصّل نت، فالتطبيق بيحسب وقت كل قراية من '
+                        'ساعة الموبايل ومدة تشغيل البورد.'
+                    : 'وقت الجهاز عدّاد تشغيل (البورد مش متوصّل نت) — '
+                        'أوقات القرايات دي من بداية تشغيل البورد.',
+                style: TextStyle(fontSize: 10.5, color: mutedColor(context)),
+              ),
+            ],
             if (error != null) ...[
               const SizedBox(height: 10),
               _errorCard(context, error!),
