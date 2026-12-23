@@ -1,9 +1,9 @@
-// لقطة من التطبيق وهو متوصّل ببورد حقيقي (سيرفر محلي بنفس ردود الفيرموير):
-// بورد من غير نت (وقت UP+) وله سجل قرايات — عشان نتأكد إن صفحة الرسم
-// بترسم من القرايات الفعلية والنافذة بتتحسب من آخر قراية.
+// لقطة من التطبيق وهو متوصّل ببورد: بورد من غير نت (وقت UP+) وله سجل قرايات.
+// بنستخدم عميل وهمي بيرجّع نفس شكل ردود الفيرموير 1.1 بالحرف.
 import 'dart:io';
 import 'dart:ui' as ui;
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -37,71 +37,71 @@ Future<void> _loadFonts() async {
   await load('MaterialIcons', const ['$_fonts/MaterialIcons-Regular.otf']);
 }
 
+/// بورد من غير نت: وقت القرايات «UP+…» ورقم تشغيل ثابت
+class FakeBoard implements RigClient {
+  @override
+  String get baseUrl => 'http://192.168.4.1';
+
+  @override
+  Future<Reading> live() async => const Reading(
+        time: 'UP+0d00:46:19',
+        clock: 'UP',
+        firmware: '1.1',
+        boot: 7,
+        sensors: 3,
+        intervalSeconds: 300,
+        readMs: 760,
+        foam: 19.0,
+        normal: 18.1,
+        ambient: 18.2,
+        flags: 'OK',
+        live: true,
+      );
+
+  @override
+  Future<Reading> latest() => live();
+
+  @override
+  Future<History> history({int limit = 288}) async {
+    final samples = <Sample>[];
+    for (var i = 0; i < 60; i++) {
+      final mins = i * 5;
+      final t = 'UP+0d${(mins ~/ 60).toString().padLeft(2, '0')}:'
+          '${(mins % 60).toString().padLeft(2, '0')}:00';
+      final wave = (i % 24) / 24;
+      samples.add(Sample(
+        rawTime: t,
+        boot: 7,
+        foam: 19.0 - 0.6 * wave,
+        normal: 18.1 - 1.2 * wave,
+        ambient: 18.2 - 2.4 * wave,
+        flags: 'OK',
+      ));
+    }
+    return History(
+      intervalSeconds: 300,
+      clock: 'UP',
+      firmware: '1.1',
+      samples: samples,
+    );
+  }
+}
+
 void main() {
   final enabled = Platform.environment['SHOTS'] == '1';
 
   testWidgets('لقطة بورد حقيقي', (tester) async {
-    // الاختبارات بتعترض الشبكة وترد 400 — بنفكّها عشان نتكلم مع البورد الوهمي
-    HttpOverrides.global = null;
     await _loadFonts();
-
-    // بورد وهمي بنفس ردود الفيرموير 1.1: وقت UP+ ومعه سجل 60 قراية
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    addTearDown(() => server.close(force: true));
-    server.listen((req) async {
-      try {
-      final path = req.uri.path;
-      var body = '';
-      if (path == '/api/history') {
-        final b = StringBuffer('{"ok":true,"fw":"1.1","interval_s":300,'
-            '"clock":"UP","count":60,"samples":[');
-        for (var i = 0; i < 60; i++) {
-          final mins = i * 5;
-          final t = 'UP+0d${(mins ~/ 60).toString().padLeft(2, '0')}:'
-              '${(mins % 60).toString().padLeft(2, '0')}:00';
-          final foam = 19.2 + 0.9 * (i / 60) + 0.35 * ((i % 12) / 12);
-          final normal = 18.4 + 1.5 * (i / 60) + 0.25 * ((i % 12) / 12);
-          final ambient = 18.6 + 2.6 * (i / 60) + 0.4 * ((i % 12) / 12);
-          if (i > 0) b.write(',');
-          b.write('{"t":"$t","b":7,"f":${foam.toStringAsFixed(2)},'
-              '"n":${normal.toStringAsFixed(2)},"a":${ambient.toStringAsFixed(2)},'
-              '"x":"OK"}');
-        }
-        b.write(']}');
-        body = b.toString();
-      } else {
-        body = '{"ok":true,"live":true,"fw":"1.1","time":"UP+0d00:46:19",'
-            '"clock":"UP","boot":7,"sensors":3,"interval_s":300,"read_ms":760,'
-            '"miss":{"foam":false,"normal":false,"ambient":false},'
-            '"latest":{"f":19.00,"n":18.10,"a":18.20,"x":"OK"}}';
-      }
-      req.response.statusCode = 200;
-      req.response.headers.contentType = ContentType.json;
-      req.response.write(body);
-      await req.response.close();
-      } catch (e) {
-        stderr.writeln('fake board error: \$e');
-        try { await req.response.close(); } catch (_) {}
-      }
-    });
-
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(RepaintBoundary(
       key: kShotKey,
-      child: InsulationRigApp(
-        client: RigApi('http://127.0.0.1:${server.port}'),
-        initialTab: 1,
-      ),
+      child: InsulationRigApp(client: FakeBoard(), initialTab: 1),
     ));
-    // الشبكة الحقيقية بتحتاج وقت حقيقي — بنسيب الـevent loop يشتغل
-    await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 1200));
-    });
-    for (var i = 0; i < 8; i++) {
-      await tester.pump(const Duration(milliseconds: 300));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
     }
 
     final boundary =

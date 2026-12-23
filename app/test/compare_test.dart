@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:insulation_rig/api.dart';
 import 'package:insulation_rig/compare.dart';
-import 'package:insulation_rig/fmt.dart';
 
 import 'fixtures.dart';
 
