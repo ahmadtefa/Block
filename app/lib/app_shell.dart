@@ -1,0 +1,410 @@
+// ============================================================
+// app_shell.dart — الهيكل: التنقل بين التلات صفحات والحالة المشتركة
+// ------------------------------------------------------------
+// • الصفحة الأولى: القرايات بس (readings_page.dart)
+// • الصفحة التانية: الرسم البياني (chart_page.dart)
+// • الصفحة التالتة: الإعدادات (settings_page.dart)
+// التنقل من تحت (bottom navigation) بتلات أيقونات.
+//
+// الاتصال بالجهاز والوضع الحي والسجل بيتداروا هنا، والصفحات بتاخد
+// البيانات جاهزة — عشان الصفحة الأولى تفضل قرايات بس.
+// ============================================================
+
+import 'dart:async';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+
+import 'api.dart';
+import 'chart.dart';
+import 'chart_page.dart';
+import 'compare.dart';
+import 'pdf_report.dart';
+import 'readings_page.dart';
+import 'settings_page.dart';
+
+class AppShell extends StatefulWidget {
+  /// عميل الجهاز — الاختبارات بتحط واحد وهمي
+  final RigClient? client;
+
+  /// تشغيل المؤقتات والسحب من الشبكة (الاختبارات بتقفله)
+  final bool autoPoll;
+
+  final Reading? initialReading;
+  final History? initialHistory;
+  final int initialTab;
+  final DateTime Function()? now;
+
+  const AppShell({
+    super.key,
+    this.client,
+    this.autoPoll = true,
+    this.initialReading,
+    this.initialHistory,
+    this.initialTab = 0,
+    this.now,
+  });
+
+  @override
+  State<AppShell> createState() => AppShellState();
+}
+
+class AppShellState extends State<AppShell> {
+  final TextEditingController _urlCtrl =
+      TextEditingController(text: 'http://192.168.4.1');
+  late RigClient _client;
+
+  Reading? _reading;
+  History? _history;
+  String? _error;
+  bool _loading = false;
+  bool _oldFirmware = false;
+  bool _liveOn = true;
+  bool _pollInFlight = false;
+  bool _exporting = false;
+  DateTime? _lastUpdate;
+  int _rangeHours = 24;
+  int _pollSeconds = 2;
+  int _tab = 0;
+
+  Timer? _liveTimer; // الوضع الحي
+  Timer? _historyTimer; // السجل — كل 5 دقايق
+
+  final GlobalKey _exportChartKey = GlobalKey();
+
+  DateTime _now() => widget.now?.call() ?? DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _client = widget.client ?? RigApi(_urlCtrl.text);
+    _tab = widget.initialTab;
+    _reading = widget.initialReading;
+    _history = widget.initialHistory;
+    if (_reading != null) _lastUpdate = _now();
+    _loading = widget.autoPoll && _reading == null;
+    if (widget.autoPoll) {
+      _startTimers();
+      _refresh();
+    }
+  }
+
+  @override
+  void dispose() {
+    _liveTimer?.cancel();
+    _historyTimer?.cancel();
+    _urlCtrl.dispose();
+    super.dispose();
+  }
+
+  // ---------- الشبكة ----------
+
+  void _startTimers() {
+    _liveTimer?.cancel();
+    _historyTimer?.cancel();
+    _liveTimer = Timer.periodic(
+      Duration(seconds: _pollSeconds),
+      (_) => _pollLive(),
+    );
+    _historyTimer = Timer.periodic(
+      const Duration(minutes: 5),
+      (_) => _loadHistory(),
+    );
+  }
+
+  Future<void> _refresh() async {
+    if (mounted) setState(() => _loading = _reading == null);
+    await _pollLive();
+    await _loadHistory();
+    if (mounted) setState(() => _loading = false);
+  }
+
+  /// قراية لحظية — مش بتمنع الشاشة، ولو فيه طلب شغال بنتجاهل الجديد
+  Future<void> _pollLive() async {
+    if (_pollInFlight) return;
+    _pollInFlight = true;
+    try {
+      final r = _oldFirmware ? await _client.latest() : await _client.live();
+      if (!mounted) return;
+      setState(() {
+        _reading = r;
+        _lastUpdate = _now();
+        _error = null;
+      });
+    } on OldFirmwareException {
+      if (!mounted) return;
+      setState(() => _oldFirmware = true);
+      try {
+        final r = await _client.latest();
+        if (!mounted) return;
+        setState(() {
+          _reading = r;
+          _lastUpdate = _now();
+          _error = null;
+        });
+      } on ApiException catch (e) {
+        if (!mounted) return;
+        setState(() => _error = e.message);
+      }
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.message);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString());
+    } finally {
+      _pollInFlight = false;
+    }
+  }
+
+  Future<void> _loadHistory() async {
+    try {
+      final h = await _client.history(limit: 288);
+      if (!mounted) return;
+      setState(() {
+        _history = h;
+        _error = null;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = 'مش قادر أسحب القرايات — جرّب تحديث تاني');
+    }
+  }
+
+  void _connect() {
+    final url = _urlCtrl.text.trim().replaceAll(RegExp(r'/+$'), '');
+    setState(() {
+      _client = RigApi(url);
+      _reading = null;
+      _history = null;
+      _error = null;
+      _oldFirmware = false;
+      _loading = true;
+    });
+    _refresh();
+  }
+
+  void _setLive(bool on) {
+    setState(() => _liveOn = on);
+    if (on) {
+      _startTimers();
+      _pollLive();
+    } else {
+      _liveTimer?.cancel();
+      _liveTimer = null;
+    }
+  }
+
+  void _setPollSeconds(int seconds) {
+    setState(() => _pollSeconds = seconds);
+    if (_liveOn) _startTimers();
+  }
+
+  // ---------- بيانات العرض ----------
+
+  int get _interval =>
+      _history?.intervalSeconds ?? _reading?.intervalSeconds ?? 300;
+
+  List<Sample> get _allSamples => _history?.samples ?? const [];
+
+  List<Sample> get _window => windowSamples(_allSamples, _rangeHours, _interval);
+
+  RigComparison get _comparison =>
+      compareSamples(_window, intervalSeconds: _interval);
+
+  bool get _connected =>
+      _error == null && (_reading != null || _allSamples.isNotEmpty);
+
+  // ---------- التصدير ----------
+
+  Future<Uint8List?> _captureChart() async {
+    final key = _exportChartKey.currentContext;
+    if (key == null) return null;
+    final obj = key.findRenderObject();
+    if (obj is! RenderRepaintBoundary) return null;
+    final image = await obj.toImage(pixelRatio: 2.6);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    return data?.buffer.asUint8List();
+  }
+
+  Future<void> _exportPdf() async {
+    if (_exporting) return;
+    final samples = _window;
+    if (samples.isEmpty) {
+      _toast('مفيش قرايات في الفترة دي — التقرير محتاج قرايات');
+      return;
+    }
+    setState(() => _exporting = true);
+    try {
+      // نرسم نسخة التقرير (خلفية بيضا) وناخد منها صورة عالية الدقة
+      await WidgetsBinding.instance.endOfFrame;
+      Uint8List? png;
+      try {
+        png = await _captureChart();
+      } catch (_) {
+        png = null;
+      }
+      png ??= await renderChartPng(
+        samples: samples,
+        intervalSeconds: _interval,
+        rangeHours: _rangeHours,
+      );
+
+      final now = _now();
+      final data = ReportData(
+        appName: kPdfAppName,
+        exportTime: now,
+        deviceUrl: _client.baseUrl,
+        firmware: _reading?.firmware ?? _history?.firmware ?? '',
+        intervalSeconds: _interval,
+        rangeHours: _rangeHours,
+        samples: samples,
+        comparison: compareSamples(samples, intervalSeconds: _interval),
+        chartPng: png,
+        clockLabel:
+            _reading?.clock == 'NTP' ? 'وقت من النت' : 'عدّاد تشغيل (مفيش نت)',
+      );
+      await exportReport(data);
+      _toast('تقرير PDF جاهز');
+    } catch (e) {
+      _toast('مش قادر أعمل ملف PDF: $e');
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  // ---------- الشاشة ----------
+
+  @override
+  Widget build(BuildContext context) {
+    final r = _reading;
+    final clock = r == null
+        ? '—'
+        : (r.clock == 'NTP' ? 'وقت من النت' : 'عدّاد تشغيل (مفيش نت)');
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('قياس عزل الطوب'),
+        actions: [
+          if (_tab == 1)
+            IconButton(
+              tooltip: 'تصدير PDF',
+              onPressed: _exporting ? null : _exportPdf,
+              icon: _exporting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.picture_as_pdf_outlined),
+            ),
+          IconButton(
+            tooltip: 'تحديث',
+            onPressed: _loading ? null : _refresh,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          IndexedStack(
+            index: _tab,
+            children: [
+              ReadingsPage(
+                reading: r,
+                lastUpdate: _lastUpdate,
+                error: _error,
+                loading: _loading,
+                connected: _connected,
+                liveOn: _liveOn,
+                onRefresh: _refresh,
+                now: _now,
+              ),
+              ChartPage(
+                samples: _window,
+                intervalSeconds: _interval,
+                rangeHours: _rangeHours,
+                comparison: _comparison,
+              ),
+              SettingsPage(
+                urlController: _urlCtrl,
+                onConnect: _connect,
+                connecting: _loading,
+                liveOn: _liveOn,
+                onLiveChanged: _setLive,
+                pollSeconds: _pollSeconds,
+                onPollChanged: _setPollSeconds,
+                rangeHours: _rangeHours,
+                onRangeChanged: (v) => setState(() => _rangeHours = v),
+                intervalSeconds: _interval,
+                clockLabel: clock,
+                boot: r?.boot ?? 0,
+                sensors: r?.sensors ?? 0,
+                firmware: r?.firmware ?? _history?.firmware ?? '',
+                oldFirmware: _oldFirmware,
+                exporting: _exporting,
+                onExportPdf: _exportPdf,
+              ),
+            ],
+          ),
+          // نسخة التقرير: بتترسم بره الشاشة وقت التصدير بس، عشان
+          // ناخد منها صورة PNG بخلفية بيضا للطباعة
+          if (_exporting)
+            Positioned(
+              left: -3200,
+              top: 0,
+              child: RepaintBoundary(
+                key: _exportChartKey,
+                child: Container(
+                  width: 1000,
+                  height: 760,
+                  color: const Color(0xFFFFFFFF),
+                  padding: const EdgeInsets.all(14),
+                  child: TempChart(
+                    samples: _window,
+                    intervalSeconds: _interval,
+                    rangeHours: _rangeHours,
+                    print: true,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.thermostat_outlined),
+            selectedIcon: Icon(Icons.thermostat),
+            label: 'القرايات',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.show_chart),
+            selectedIcon: Icon(Icons.show_chart),
+            label: 'الرسم',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.settings_outlined),
+            selectedIcon: Icon(Icons.settings),
+            label: 'الإعدادات',
+          ),
+        ],
+      ),
+    );
+  }
+}

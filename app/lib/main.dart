@@ -1,7 +1,7 @@
 // ============================================================
 // main.dart — نقطة بداية التطبيق
 // ------------------------------------------------------------
-// تطبيق عربي RTL، بيتبع ثيم الموبايل (فاتح/غامق)، بيتكلم مع جهاز
+// تطبيق عربي RTL، شكله غامق هادي (وفيه ثيم فاتح لو الموبايل عليه)، بيتكلم مع جهاز
 // القياس على شبكته الخاصة.
 // ============================================================
 
@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'api.dart';
-import 'home_page.dart';
+import 'app_shell.dart';
 import 'theme.dart';
 
 void main() => runApp(const InsulationRigApp());
@@ -22,14 +22,16 @@ class InsulationRigApp extends StatelessWidget {
   final ThemeMode themeMode;
   final Reading? initialReading;
   final History? initialHistory;
+  final int initialTab;
 
   const InsulationRigApp({
     super.key,
     this.client,
     this.autoPoll = true,
-    this.themeMode = ThemeMode.system,
+    this.themeMode = ThemeMode.dark,
     this.initialReading,
     this.initialHistory,
+    this.initialTab = 0,
   });
 
   @override
@@ -50,11 +52,12 @@ class InsulationRigApp extends StatelessWidget {
       theme: lightTheme(),
       darkTheme: darkTheme(),
       themeMode: themeMode,
-      home: HomePage(
+      home: AppShell(
         client: client,
         autoPoll: autoPoll,
         initialReading: initialReading,
         initialHistory: initialHistory,
+        initialTab: initialTab,
       ),
     );
   }
