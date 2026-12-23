@@ -37,6 +37,14 @@ jobs:
         working-directory: app
         run: flutter test
 
+      # gradle.properties مضبوط على جهاز بذاكرة 2 جيجا (MaxMetaspace 384m)،
+      # والرنر بتاع GitHub أكبر — الـlint على موديول jni بيقع بـMetaspace
+      # لو سيبنا الأرقام الصغيرة دي. بنرفعها هنا في الـCI بس.
+      - name: raise gradle memory for the runner
+        run: |
+          sed -i 's|^org.gradle.jvmargs=.*|org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1024m -XX:ReservedCodeCacheSize=256m|' app/android/gradle.properties
+          grep jvmargs app/android/gradle.properties
+
       - name: build apk (split per abi)
         working-directory: app
         run: flutter build apk --release --split-per-abi
