@@ -81,6 +81,8 @@ class ChartPage extends StatelessWidget {
       child: ListView(
         padding: EdgeInsets.fromLTRB(landscape ? 12 : 14, 8, landscape ? 12 : 14, 20),
         children: [
+          _exposureSection(context),
+          const SizedBox(height: 12),
           chart,
           const SizedBox(height: 12),
           result,
@@ -88,6 +90,177 @@ class ChartPage extends StatelessWidget {
       ),
     );
   }
+
+  // ---------- مين بيتأثر بالجو أكتر ----------
+
+  Widget _exposureSection(BuildContext context) {
+    final c = comparison;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      decoration: BoxDecoration(
+        color: cardColor(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: lineColor(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.compare_arrows,
+                  size: 18, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'مين بيعزل أحسن؟',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            c.exposureSummary,
+            style: const TextStyle(fontSize: 13, height: 1.6),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _methodLine(c),
+            style: TextStyle(fontSize: 10.5, color: mutedColor(context)),
+          ),
+          const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: _exposureTile(context, SensorKind.foam)),
+                const SizedBox(width: 10),
+                Expanded(child: _exposureTile(context, SensorKind.normal)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _methodLine(RigComparison c) {
+    final rate = c.ambientRate;
+    final rateText =
+        rate == null ? '—' : '${rate.toStringAsFixed(2)}° في الساعة';
+    return 'الجو بره بيتغير $rateText • '
+        'المعدل = (أعلى − أقل) ÷ عدد ساعات الفترة';
+  }
+
+  Widget _exposureTile(BuildContext context, SensorKind kind) {
+    final c = comparison;
+    final color = colorOf(kind);
+    final pct = c.insulationOf(kind);
+    final rate = c.rateOf(kind);
+    final gap = c.instantGapToAmbient(kind);
+    final lag = kind == SensorKind.foam ? c.foamLagHours : c.normalLagHours;
+    final steady = c.ambientRateSteady;
+    final bigText = pct != null ? '${pct.round()}%' : (steady ? 'ثابت' : '—');
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withValues(alpha: 0.45), width: 1.2),
+        gradient: LinearGradient(
+          begin: AlignmentDirectional.topStart,
+          end: AlignmentDirectional.bottomEnd,
+          colors: [color.withValues(alpha: 0.12), cardColor(context)],
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            kind.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              bigText,
+              textDirection: TextDirection.ltr,
+              style: TextStyle(
+                fontSize: 64,
+                height: 1.1,
+                fontWeight: FontWeight.bold,
+                color: color,
+              ),
+            ),
+          ),
+          Text(
+            'نسبة العزل من تغيّر الجو',
+            style: TextStyle(fontSize: 11, color: mutedColor(context)),
+          ),
+          const SizedBox(height: 10),
+          _mini(
+            context,
+            'معدل التغير',
+            rate == null ? '—' : '${rate.toStringAsFixed(2)}°/ساعة',
+          ),
+          const SizedBox(height: 4),
+          _mini(
+            context,
+            'دلوقتي',
+            gap == null
+                ? '—'
+                : '${gap >= 0 ? 'أبرد بـ' : 'أسخن بـ'} '
+                    '${gap.abs().toStringAsFixed(1)}°',
+          ),
+          const SizedBox(height: 4),
+          _mini(context, 'بطء الاستجابة', _shortHours(lag)),
+        ],
+      ),
+    );
+  }
+
+  /// صيغة قصيرة للساعات جوه بطاقة صغيرة: «3س 25د»
+  String _shortHours(double? h) {
+    if (h == null) return '—';
+    final total = (h * 60).round();
+    final hours = total ~/ 60;
+    final minutes = total % 60;
+    if (hours == 0) return '$minutes د';
+    if (minutes == 0) return '$hours س';
+    return '$hours س $minutes د';
+  }
+
+  Widget _mini(BuildContext context, String label, String value) => Row(
+        children: [
+          Expanded(
+            flex: 4,
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: mutedColor(context)),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            flex: 5,
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style:
+                  const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      );
 
   Widget _resultCard(BuildContext context) {
     final c = comparison;

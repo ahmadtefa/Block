@@ -6,6 +6,8 @@ import 'package:insulation_rig/pdf_report.dart';
 
 import 'fixtures.dart';
 
+String two(int n) => n < 10 ? '0$n' : '\$n';
+
 /// عدد سطور القرايات في الجدول (كل سطر بيبدأ بخلية الوقت)
 int tableRowCount(String html) =>
     RegExp(r'<tr><td>\d{2}/\d{2} \d{2}:\d{2}</td>').allMatches(html).length;
@@ -72,7 +74,12 @@ void main() {
 
       // الجدول اتقسم على صفحات والفوتر شايل رقم كل صفحة
       expect(tablePages(html), 12);
-      expect(html, contains('صفحة 15 من 15'));
+      // الفوتر شايل رقم كل صفحة، وآخر صفحة رقمها = عدد الصفحات
+      final footers = RegExp(r'صفحة (\d+) من (\d+)').allMatches(html).toList();
+      expect(footers, isNotEmpty);
+      final total = footers.first.group(2);
+      expect(footers.last.group(1), total);
+      expect(int.parse(total!), greaterThanOrEqualTo(15));
     });
 
     test('القراية الناقصة بتظهر ناقصة (—) ومش بتتشال من الجدول', () {
@@ -109,6 +116,52 @@ void main() {
       for (var i = 1; i <= pages; i++) {
         expect(html, contains('صفحة $i من $pages'));
       }
+    });
+
+    test('قسم المقارنة بالجو موجود وكامل، والرسم والنتيجة في أول صفحة', () {
+      final html = buildReportHtml(data());
+
+      // العنوان والأرقام الأساسية
+      expect(html, contains('المقارنة بالجو — مين بيعزل أحسن؟'));
+      expect(html, contains('معدل التغير (°/ساعة)'));
+      expect(html, contains('نسبة العزل'));
+      expect(html, contains('بطء الاستجابة'));
+      expect(html, contains('نسبة عزل غرفة الفوم'));
+      expect(html, contains('نسبة عزل الطوب العادي'));
+      expect(html, contains('معدل تغيّر الجو في الساعة'));
+      expect(html, contains('الفوم بيعزل أحسن من الطوب العادي'));
+      // الأرقام نفسها: ٣٥٪ للفوم و٢٠٪ للعادي
+      expect(html, contains('35٪'));
+      expect(html, contains('20٪'));
+      // منهج الحساب مكتوب في التقرير
+      expect(html, contains('(أعلى حرارة − أقل حرارة) ÷ عدد ساعات الفترة'));
+      expect(html, contains('(١ − معدل تغير الغرفة ÷ معدل تغير الجو) × ١٠٠'));
+
+      // الترتيب: الرسم ← النتيجة ← المقارنة ← جداول القرايات
+      final chartAt = html.indexOf('الرسم البياني');
+      final resultAt = html.indexOf('<h2>النتيجة</h2>');
+      final comparisonAt = html.indexOf('المقارنة بالجو');
+      final tableAt = html.indexOf('<h2>القرايات (');
+      expect(chartAt, greaterThan(0));
+      expect(resultAt, greaterThan(chartAt));
+      expect(comparisonAt, greaterThan(resultAt));
+      expect(tableAt, greaterThan(comparisonAt));
+    });
+
+    test('قسم المقارنة بيقول «الجو ثابت» لما الجو مايتغيرش', () {
+      final samples = [
+        for (var i = 0; i < 30; i++)
+          Sample(
+            rawTime: '2026-12-19 05:${two(i % 60)}:00',
+            boot: 1,
+            foam: 28.0 + i * 0.05,
+            normal: 30.0 + i * 0.08,
+            ambient: 33.0,
+          ),
+      ];
+      final html = buildReportHtml(data(samples: samples));
+      expect(html, contains('الجو ثابت'));
+      expect(html, contains('نسبة العزل مش محسوبة'));
     });
 
     test('اسم الملف', () {

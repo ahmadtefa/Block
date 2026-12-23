@@ -70,6 +70,18 @@ void main() {
     await pumpApp(tester);
     await openTab(tester, 'الرسم');
 
+    // قسم المقارنة أول حاجة في الصفحة (قبل الرسم)
+    expect(find.text('مين بيعزل أحسن؟'), findsOneWidget);
+    expect(find.textContaining('نسبة العزل'), findsWidgets);
+    expect(find.text('نسبة العزل من تغيّر الجو'), findsNWidgets(2));
+    expect(find.text('معدل التغير'), findsNWidgets(2));
+    expect(find.text('بطء الاستجابة'), findsNWidgets(2));
+
+    await tester.scrollUntilVisible(
+      find.byType(TempChart),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.byType(TempChart), findsOneWidget);
     expect(find.text('الرسم البياني'), findsOneWidget);
     expect(find.textContaining('آخر 24 ساعة'), findsOneWidget);
@@ -105,6 +117,11 @@ void main() {
     await tester.tap(find.text('6 ساعة'));
     await tester.pumpAndSettle();
     await openTab(tester, 'الرسم');
+    await tester.scrollUntilVisible(
+      find.byType(TempChart),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.textContaining('آخر 6 ساعة'), findsOneWidget);
     expect(find.byType(TempChart), findsOneWidget);
   });

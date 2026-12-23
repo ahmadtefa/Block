@@ -180,8 +180,60 @@ String _summaryPage(ReportData d) {
   <div><span class="v">${fmtTemp(c.instantDelta?.abs())}</span><span class="l">الفرق دلوقتي (${(c.instantDelta ?? 0) <= 0 ? 'الفوم أبرد' : 'الفوم أسخن'})</span></div>
 </div>
 
-<h2>النتيجة</h2>
-<div class="verdict">${_esc(c.verdict)}</div>
+<div class="note">النتيجة المكتوبة في أول صفحة، والمقارنة بالجو في الصفحة اللي قبلها.</div>
+''';
+}
+
+/// صفحة المقارنة بالجو: معدل التغير ونسبة العزل وبطء الاستجابة لكل نوع طوب
+String _comparisonPage(ReportData d) {
+  final c = d.comparison;
+
+  String row(SensorKind k) {
+    final rate = c.rateOf(k);
+    final ins = c.insulationOf(k);
+    final lag = k == SensorKind.foam
+        ? c.foamLagHours
+        : (k == SensorKind.normal ? c.normalLagHours : null);
+    final gap = c.instantGapToAmbient(k);
+    final insText = ins == null
+        ? (c.ambientRateSteady ? 'الجو ثابت' : '—')
+        : '${ins.round()}٪';
+    final gapText = gap == null
+        ? '—'
+        : '${gap.abs().toStringAsFixed(1)}° '
+            '${gap >= 0 ? 'أبرد من الجو' : 'أسخن من الجو'}';
+    return '<tr><td class="name">${k.longLabel}</td>'
+        '<td>${rate == null ? '—' : rate.toStringAsFixed(2)}</td>'
+        '<td>${_esc(insText)}</td>'
+        '<td>${lag == null ? '—' : formatHours(lag)}</td>'
+        '<td>${_esc(gapText)}</td></tr>';
+  }
+
+  final foamIns = c.insulationOf(SensorKind.foam);
+  final normalIns = c.insulationOf(SensorKind.normal);
+  final ambientRate = c.ambientRate;
+
+  return '''
+<h2>المقارنة بالجو — مين بيعزل أحسن؟</h2>
+<div class="verdict">${_esc(c.exposureSummary)}</div>
+
+<div class="kpi">
+  <div><span class="v">${foamIns == null ? '—' : '${foamIns.round()}٪'}</span><span class="l">نسبة عزل غرفة الفوم</span></div>
+  <div><span class="v">${normalIns == null ? '—' : '${normalIns.round()}٪'}</span><span class="l">نسبة عزل الطوب العادي</span></div>
+  <div><span class="v">${ambientRate == null ? '—' : '${ambientRate.toStringAsFixed(2)}°'}</span><span class="l">معدل تغيّر الجو في الساعة</span></div>
+</div>
+
+<table class="grid">
+  <tr><th>الحساس</th><th>معدل التغير (°/ساعة)</th><th>نسبة العزل</th><th>بطء الاستجابة</th><th>الفرق دلوقتي عن الجو</th></tr>
+  ${SensorKind.values.map(row).join('\n  ')}
+</table>
+
+<div class="note">
+  معدل التغير = (أعلى حرارة − أقل حرارة) ÷ عدد ساعات الفترة (${c.run.length} قراية × ${intervalLabel(d.intervalSeconds)}).
+  نسبة العزل = (١ − معدل تغير الغرفة ÷ معدل تغير الجو) × ١٠٠ — كل ما تزيد، العزل أحسن.
+  بطء الاستجابة = الفرق بين وقت ذروة الغرفة ووقت ذروة الجو.
+  ${c.ambientRateSteady ? 'الجو بره كان ثابت في الفترة دي، فنسبة العزل مش محسوبة.' : ''}
+</div>
 ''';
 }
 
@@ -227,9 +279,13 @@ String buildReportHtml(ReportData d) {
   // على صفحات بدل ما يتقص
   final rows = d.samples;
 
+  // أول صفحة: الغلاف + الرسم + النتيجة (زي ما اتطلب: الرسم والنتيجة الأول)
   final pages = <String>[
-    _coverPage(d) + _summaryPage(d),
-    _chartPage(d),
+    '${_coverPage(d)}${_chartPage(d)}'
+        '<h2>النتيجة</h2><div class="verdict">${_esc(d.comparison.verdict)}</div>',
+    // التفاصيل بعد كده: المقارنة بالجو، وبعدها جداول الفترة
+    _comparisonPage(d),
+    _summaryPage(d),
   ];
 
   // جدول القرايات — مقسوم على صفحات

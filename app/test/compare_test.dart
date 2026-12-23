@@ -4,6 +4,8 @@ import 'package:insulation_rig/compare.dart';
 
 import 'fixtures.dart';
 
+String two(int n) => n < 10 ? '0$n' : '\$n';
+
 void main() {
   group('حسابات المقارنة', () {
     test('بيانات فاضية = مفيش نتيجة', () {
@@ -58,6 +60,74 @@ void main() {
       expect(windowSamples(all, 12, 300).length, lessThanOrEqualTo(145));
       expect(windowSamples(all, 6, 300).length, lessThanOrEqualTo(73));
       expect(windowSamples(all, 6, 300).length, greaterThan(60));
+    });
+
+    test('نسبة التأثر: مدى الغرفة ÷ مدى الجو', () {
+      final c = compareSamples(dummyHistory().samples, intervalSeconds: 300);
+      // الجو 26±8 = مدى 16، الفوم مداه 10.4، العادي 12.8
+      expect(c.ambientRange, closeTo(16, 0.2));
+      expect(c.exposureOf(SensorKind.foam), closeTo(65, 1.5));
+      expect(c.exposureOf(SensorKind.normal), closeTo(80, 1.5));
+      // الفوم بيعزل أحسن = نسبته أقل
+      expect(c.exposureOf(SensorKind.foam)!,
+          lessThan(c.exposureOf(SensorKind.normal)!));
+      // المعدل = المدى ÷ ساعات الفترة (16° و10.4° و12.8° على 23.92 ساعة)
+      expect(c.ambientRate, closeTo(16 / 23.92, 0.01));
+      expect(c.rateOf(SensorKind.foam), closeTo(10.4 / 23.92, 0.01));
+      // نسبة العزل = ١ − معدل الغرفة ÷ معدل الجو
+      expect(c.insulationOf(SensorKind.foam), closeTo(35, 1.5));
+      expect(c.insulationOf(SensorKind.normal), closeTo(20, 1.5));
+      expect(c.exposureSummary, contains('الفوم بيعزل أحسن من الطوب العادي'));
+      expect(c.exposureSummary, contains('35٪ مقابل 20٪'));
+      // الفرق اللحظي عن الجو من آخر قراية في الفترة
+      final last = c.run.last;
+      expect(c.instantGapToAmbient(SensorKind.foam),
+          closeTo(last.ambient! - last.foam!, 0.001));
+    });
+
+    test('الجو ثابت: مفيش قسمة على صفر ونقول «الجو ثابت»', () {
+      final samples = [
+        for (var i = 0; i < 12; i++)
+          Sample(
+            rawTime: '2026-12-19 05:${two(i * 5)}:00',
+            boot: 1,
+            foam: 28.0 + i * 0.1,
+            normal: 30.0 + i * 0.2,
+            ambient: 33.0,
+          ),
+      ];
+      final c = compareSamples(samples, intervalSeconds: 300);
+      expect(c.ambientSteady, isTrue);
+      expect(c.ambientRateSteady, isTrue);
+      expect(c.ambientRange, 0);
+      expect(c.insulationOf(SensorKind.foam), isNull);
+      expect(c.insulationOf(SensorKind.normal), isNull);
+      expect(c.exposureSummary, contains('الجو ثابت'));
+      expect(c.instantGapToAmbient(SensorKind.foam), closeTo(33.0 - 29.1, 0.001));
+    });
+
+    test('فترة ناقصة: نسبة التأثر مش مكتملة من غير ما توقع', () {
+      final samples = [
+        for (var i = 0; i < 3; i++)
+          Sample(
+            rawTime: '2026-12-19 05:${two(i * 5)}:00',
+            boot: 1,
+            foam: 28.0,
+            normal: 30.0,
+            ambient: null,
+          ),
+      ];
+      final c = compareSamples(samples, intervalSeconds: 300);
+      expect(c.hasData, isTrue);
+      expect(c.insulationOf(SensorKind.foam), isNull);
+      expect(c.instantGapToAmbient(SensorKind.foam), isNull);
+      expect(c.exposureSummary, contains('ناقصة'));
+
+      // فترة قصيرة: قرايتين أو أقل = مفيش معدل
+      final short = compareSamples(samples.take(2).toList(), intervalSeconds: 300);
+      expect(short.rateOf(SensorKind.foam), isNull);
+      expect(short.insulationOf(SensorKind.foam), isNull);
+      expect(short.exposureSummary, contains('القرايات قليلة'));
     });
 
     test('القرايات بتتقسم حسب رقم التشغيل', () {

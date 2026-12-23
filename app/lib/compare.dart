@@ -13,6 +13,15 @@
 import 'api.dart';
 import 'fmt.dart';
 
+/// أقل تغيّر في حرارة الجو يُعتبر «تغيّر» — أقل من كده الجو ثابت
+const double kAmbientStableRange = 0.2;
+
+/// أقل معدل تغيّر للجو (°/ساعة) يُعتبر تغيّر — أقل من كده الجو ثابت
+const double kAmbientRateStable = 0.05;
+
+/// أقل عدد قرايات يُحسب عليه معدل ونسبة عزل
+const int kMinSamplesForRate = 3;
+
 /// إحصاء حساس واحد على الفترة المختارة
 class SensorStats {
   final double? min;
@@ -71,6 +80,98 @@ class RigComparison {
   double? get meanFoam => statOf(SensorKind.foam).avg;
   double? get meanNormal => statOf(SensorKind.normal).avg;
   double? get meanAmbient => statOf(SensorKind.ambient).avg;
+
+  /// مدى تغيّر حرارة حساس في الفترة (أعلى − أقل)
+  double? rangeOf(SensorKind k) {
+    final s = statOf(k);
+    if (s.min == null || s.max == null) return null;
+    return s.max! - s.min!;
+  }
+
+  /// مدى تغيّر الجو بره
+  double? get ambientRange => rangeOf(SensorKind.ambient);
+
+  /// الجو بره ثابت في الفترة دي (تغيّره أقل من [kAmbientStableRange])
+  bool get ambientSteady {
+    final a = ambientRange;
+    return a != null && a < kAmbientStableRange;
+  }
+
+  /// نسبة التأثر: مدى تغيّر الغرفة ÷ مدى تغيّر الجو × 100
+  /// كل ما تقل، العزل أحسن. null لو الجو ثابت أو القرايات ناقصة.
+  double? exposureOf(SensorKind k) {
+    final a = ambientRange;
+    final r = rangeOf(k);
+    if (a == null || r == null) return null;
+    if (a < kAmbientStableRange) return null;
+    return r / a * 100;
+  }
+
+  /// معدل تغيّر الحرارة بالساعة: (أعلى − أقل) ÷ عدد ساعات الفترة.
+  ///
+  /// مش (آخر − أول): في دورة يومية كاملة الجو بيرجع لنفس القيمة، فـ(آخر − أول)
+  /// بيطلع صفر والجو مش ثابت. المدى ÷ المدة بيدي سرعة التغيّر الحقيقية،
+  /// وبيتفق مع تعريف نسبة التأثر (مدى الغرفة ÷ مدى الجو) في نفس الفترة.
+  double? rateOf(SensorKind k) {
+    if (run.length < kMinSamplesForRate) return null;
+    final range = rangeOf(k);
+    final hours = (run.length - 1) * intervalSeconds / 3600.0;
+    if (range == null || hours <= 0) return null;
+    return range / hours;
+  }
+
+  /// معدل تغيّر الجو بره (°/ساعة)
+  double? get ambientRate => rateOf(SensorKind.ambient);
+
+  /// الجو بره ثابت (معدل تغيّره أقل من [kAmbientRateStable])
+  bool get ambientRateSteady {
+    final a = ambientRate;
+    return a != null && a.abs() < kAmbientRateStable;
+  }
+
+  /// نسبة العزل = (١ − معدل تغيّر الغرفة ÷ معدل تغيّر الجو) × ١٠٠
+  /// كل ما تزيد، العزل أحسن. null لو الجو ثابت أو القرايات ناقصة.
+  double? insulationOf(SensorKind k) {
+    final a = ambientRate;
+    final r = rateOf(k);
+    if (a == null || r == null) return null;
+    if (a.abs() < kAmbientRateStable) return null;
+    return (1 - r / a) * 100;
+  }
+
+  /// الفرق اللحظي عن الجو بره (موجب = الغرفة أبرد من بره)
+  double? instantGapToAmbient(SensorKind k) {
+    if (run.isEmpty) return null;
+    final last = run.last;
+    final amb = last.ambient;
+    final v = last.valueOf(k);
+    if (amb == null || v == null) return null;
+    return amb - v;
+  }
+
+  /// سطر واحد: مين بيعزل أحسن وبكام
+  String get exposureSummary {
+    if (!hasData) return 'لسه مفيش قرايات كفاية للمقارنة.';
+    if (run.length < kMinSamplesForRate) {
+      return 'القرايات قليلة في الفترة دي — محتاج $kMinSamplesForRate قرايات '
+          'على الأقل عشان نحسب المعدل.';
+    }
+    if (ambientRateSteady) {
+      return 'الجو ثابت في الفترة دي — مفيش تغيّر نقيس بيه نسبة العزل.';
+    }
+    final f = insulationOf(SensorKind.foam);
+    final n = insulationOf(SensorKind.normal);
+    if (f == null || n == null) {
+      return 'فيه قرايات ناقصة — نسبة العزل مش مكتملة.';
+    }
+    final foamBetter = f >= n;
+    final better = foamBetter ? 'الفوم' : 'الطوب العادي';
+    final worse = foamBetter ? 'الطوب العادي' : 'الفوم';
+    final hi = foamBetter ? f : n;
+    final lo = foamBetter ? n : f;
+    return '$better بيعزل أحسن من $worse — '
+        '${hi.round()}٪ مقابل ${lo.round()}٪ (فرق ${(hi - lo).round()} نقطة).';
+  }
 
   /// وقت أكبر فرق لحظي (لو معروف)
   String? get maxGapAt {
