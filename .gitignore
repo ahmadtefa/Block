@@ -1,0 +1,30 @@
+# Flutter
+app/.dart_tool/
+app/build/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/.packages
+app/.pub/
+app/.pub-cache/
+app/ios/Pods/
+app/ios/.symlinks/
+app/android/.gradle/
+app/android/local.properties
+app/android/app/debug/
+app/android/app/profile/
+app/android/app/release/
+*.iml
+
+# IDE
+.idea/
+.vscode/
+
+# Arduino / build artifacts
+*.bin
+*.elf
+*.map
+build/
+
+# OS
+.DS_Store
+Thumbs.db

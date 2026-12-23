@@ -1,0 +1,330 @@
+// ============================================================
+// pdf_report.dart — تصدير تقرير PDF من داخل التطبيق
+// ------------------------------------------------------------
+// التقرير بيتبني HTML (عشان العربي يتشكل صح في محرك الويب) وبعدين
+// بيتحول PDF بـ Printing.convertHtml. الرسم بيتحط كصورة PNG عالية الدقة.
+//
+// الصفحات مقصوصة بنفسنا: كل صفحة div بمقاس A4 بالظبط وفيه رقم الصفحة
+// ووقت التصدير في الفوتر — عشان الفوتر يظهر في كل صفحة مضمون.
+// جدول القرايات بيتقسم على صفحات (kRowsPerPage سطر في الصفحة) وراس الأعمدة
+// بيتكرر في أول كل صفحة — كل القرايات بتتطبع من غير اختصار.
+// ============================================================
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart' show PdfPageFormat;
+import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
+
+import 'api.dart';
+import 'compare.dart';
+import 'fmt.dart';
+
+/// كل اللي التقرير محتاجه — بيتجمع من الشاشة وقت الضغط على التصدير
+class ReportData {
+  final String appName;
+  final DateTime exportTime;
+  final String deviceUrl;
+  final String firmware;
+  final int intervalSeconds;
+  final int rangeHours;
+  final List<Sample> samples; // الفترة المختارة
+  final RigComparison comparison;
+  final Uint8List? chartPng;
+  final String clockLabel;
+
+  const ReportData({
+    required this.appName,
+    required this.exportTime,
+    required this.deviceUrl,
+    required this.firmware,
+    required this.intervalSeconds,
+    required this.rangeHours,
+    required this.samples,
+    required this.comparison,
+    this.chartPng,
+    this.clockLabel = '',
+  });
+}
+
+const String kPdfAppName = 'قياس عزل الطوب';
+
+/// عدد سطور الجدول في الصفحة الواحدة
+const int kRowsPerPage = 24;
+
+String _esc(String s) => s
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+
+const String _css = '''
+@page { size: 210mm 297mm; margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: "Noto Naskh Arabic", "Droid Arabic Naskh", "Tahoma", sans-serif;
+  direction: rtl; text-align: right; color: #14202a; font-size: 10.5pt;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.page {
+  position: relative; width: 210mm; height: 296mm;
+  padding: 12mm 12mm 20mm 12mm; page-break-after: always; overflow: hidden;
+}
+.page.last { page-break-after: auto; }
+.footer {
+  position: absolute; left: 12mm; right: 12mm; bottom: 7mm;
+  border-top: 0.35mm solid #cfd8de; padding-top: 2mm;
+  font-size: 8pt; color: #5c6b76; display: flex; justify-content: space-between;
+}
+h1 { font-size: 21pt; margin: 0 0 1mm 0; color: #0d3c6e; }
+h2 { font-size: 13pt; margin: 5mm 0 2mm 0; color: #0d3c6e;
+     border-bottom: 0.35mm solid #d7e0e7; padding-bottom: 1.5mm; }
+.sub { color: #5c6b76; font-size: 10pt; margin-bottom: 4mm; }
+table { width: 100%; border-collapse: collapse; }
+table.meta td, table.meta th { padding: 1.6mm 2mm; font-size: 9.8pt;
+  border-bottom: 0.25mm solid #e3e9ee; }
+table.meta th { text-align: right; color: #44555f; font-weight: normal; width: 38%; }
+table.meta td { font-weight: bold; }
+table.grid th { background: #eef3f7; color: #24404f; font-size: 9.5pt;
+  padding: 1.8mm 1.5mm; border: 0.25mm solid #d7e0e7; text-align: center; }
+table.grid td { font-size: 9.5pt; padding: 1.5mm 1.5mm; text-align: center;
+  border: 0.25mm solid #e3e9ee; }
+table.grid tr:nth-child(even) td { background: #f8fafb; }
+td.name { text-align: right; }
+.verdict { margin-top: 5mm; padding: 3.5mm 4mm; background: #eef8f0;
+  border: 0.35mm solid #a9d3b3; border-radius: 2mm; font-size: 11.5pt;
+  line-height: 1.65; }
+.kpi { display: flex; gap: 3mm; margin-top: 3mm; }
+.kpi div { flex: 1; border: 0.3mm solid #d7e0e7; border-radius: 2mm;
+  padding: 2.5mm; text-align: center; }
+.kpi .v { font-size: 14pt; font-weight: bold; color: #0d3c6e; display: block; }
+.kpi .l { font-size: 8.5pt; color: #5c6b76; }
+.chart { width: 100%; height: auto; border: 0.3mm solid #d7e0e7; border-radius: 2mm; }
+.note { font-size: 8.5pt; color: #5c6b76; margin-top: 2.5mm; }
+.fill { display: flex; align-items: flex-end; margin-bottom: 6mm; font-size: 10.5pt; }
+.fill .lbl { white-space: nowrap; color: #24404f; font-weight: bold; }
+.fill .dots { flex: 1; border-bottom: 0.3mm dotted #8a9aa5; height: 7mm; margin-right: 2mm; }
+.sig { margin-top: 12mm; display: flex; justify-content: space-between; font-size: 10pt; }
+.sig div { width: 45%; border-bottom: 0.3mm solid #8a9aa5; padding-top: 14mm; text-align: center; color: #44555f; }
+''';
+
+String _footer(int page, int total, DateTime exportTime) => '''
+<div class="footer">
+  <span>قياس عزل الطوب — تقرير قياس عزل</span>
+  <span>صفحة $page من $total — تصدير: ${fmtDateTime(exportTime)}</span>
+</div>''';
+
+String _coverPage(ReportData d) {
+  final first = d.samples.isEmpty ? null : sampleTimeLabel(d.samples.first);
+  final last = d.samples.isEmpty ? null : sampleTimeLabel(d.samples.last);
+  final fw = d.firmware.isEmpty ? '—' : d.firmware;
+  final clock = d.clockLabel.isEmpty ? '—' : d.clockLabel;
+  return '''
+<h1>${_esc(d.appName)}</h1>
+<div class="sub">تقرير قياس عزل — مقارنة غرفة الطوب الفوم بغرفة الطوب العادي</div>
+
+<table class="meta">
+  <tr><th>تاريخ ووقت التصدير</th><td>${fmtDateTime(d.exportTime)}</td></tr>
+  <tr><th>عنوان الجهاز</th><td>${_esc(d.deviceUrl)}</td></tr>
+  <tr><th>إصدار الفيرموير</th><td>${_esc(fw)}</td></tr>
+  <tr><th>الحساسات</th><td>${SensorKind.values.map((k) => k.longLabel).join(' — ')}</td></tr>
+  <tr><th>مدة القراية (التسجيل)</th><td>${intervalLabel(d.intervalSeconds)}</td></tr>
+  <tr><th>الفترة المشمولة</th><td>آخر ${d.rangeHours} ساعة — ${d.samples.length} قراية</td></tr>
+  <tr><th>من — إلى</th><td>${_esc(first ?? '—')} — ${_esc(last ?? '—')}</td></tr>
+  <tr><th>مصدر وقت الجهاز</th><td>${_esc(clock)}</td></tr>
+</table>
+''';
+}
+
+String _summaryPage(ReportData d) {
+  final c = d.comparison;
+
+  String statsRow(SensorKind k) {
+    final s = c.statOf(k);
+    return '<tr><td class="name">${k.longLabel}</td>'
+        '<td>${fmtTemp(s.min)}</td>'
+        '<td>${fmtTemp(s.max)}</td>'
+        '<td>${fmtTemp(s.avg)}</td>'
+        '<td>${s.count}</td></tr>';
+  }
+
+  String roomRow(SensorKind k, double? lag) {
+    final peak = c.statOf(k).max;
+    return '<tr><td class="name">${k.label}</td>'
+        '<td>${fmtTemp(peak)}</td>'
+        '<td>${_esc(c.peakTimeOf(k) ?? '—')}</td>'
+        '<td>${lag == null ? '—' : formatHours(lag)}</td></tr>';
+  }
+
+  return '''
+<h2>ملخص الفترة</h2>
+<table class="grid">
+  <tr><th>الحساس</th><th>أقل حرارة</th><th>أعلى حرارة</th><th>المتوسط</th><th>عدد القرايات</th></tr>
+  ${SensorKind.values.map(statsRow).join('\n  ')}
+</table>
+
+<h2>أعلى حرارة لكل غرفة وتأخير الذروة</h2>
+<table class="grid">
+  <tr><th>الغرفة</th><th>أعلى حرارة</th><th>وقت الذروة</th><th>التأخير عن ذروة الجو</th></tr>
+  ${roomRow(SensorKind.foam, c.foamLagHours)}
+  ${roomRow(SensorKind.normal, c.normalLagHours)}
+</table>
+
+<div class="kpi">
+  <div><span class="v">${fmtTemp(c.maxGap)}</span><span class="l">أكبر فرق لحظي بين الغرفتين</span></div>
+  <div><span class="v">${_esc(c.maxGapAt ?? '—')}</span><span class="l">وقت أكبر فرق</span></div>
+  <div><span class="v">${fmtTemp(c.instantDelta?.abs())}</span><span class="l">الفرق دلوقتي (${(c.instantDelta ?? 0) <= 0 ? 'الفوم أبرد' : 'الفوم أسخن'})</span></div>
+</div>
+
+<h2>النتيجة</h2>
+<div class="verdict">${_esc(c.verdict)}</div>
+''';
+}
+
+String _chartPage(ReportData d) {
+  if (d.chartPng == null) {
+    return '''
+<h2>الرسم البياني</h2>
+<div class="note">الرسم مش متاح في النسخة دي (الجهاز ما قدرش ياخد صورة الرسم). الأرقام كاملة في الجداول تحت.</div>
+''';
+  }
+  final b64 = base64Encode(d.chartPng!);
+  return '''
+<h2>الرسم البياني — آخر ${d.rangeHours} ساعة</h2>
+<img class="chart" src="data:image/png;base64,$b64" alt="الرسم البياني" />
+<div class="note">محور الحرارة على اليمين، ومحور الساعات تحت من أول الفترة لغاية دلوقتي. الخط بيتقطع عند القراية الناقصة.</div>
+''';
+}
+
+String _tableHead() => '''
+<table class="grid">
+  <tr><th>الوقت</th><th>غرفة الفوم</th><th>غرفة الطوب العادي</th><th>الهوا بره</th></tr>''';
+
+String _tableRow(Sample s) => '<tr>'
+    '<td>${_esc(sampleTimeLabel(s))}</td>'
+    '<td>${fmtTemp(s.foam)}</td>'
+    '<td>${fmtTemp(s.normal)}</td>'
+    '<td>${fmtTemp(s.ambient)}</td>'
+    '</tr>';
+
+String _conditionsBlock() => '''
+<h2>ظروف التجربة</h2>
+<div class="fill"><span class="lbl">مقاس الغرفة (الطول × العرض × الارتفاع):</span><span class="dots"></span></div>
+<div class="fill"><span class="lbl">اتجاه الحوائط (الجهة اللي عليها الشمس):</span><span class="dots"></span></div>
+<div class="fill"><span class="lbl">التهوية (شباك / مروحة / مقفولة):</span><span class="dots"></span></div>
+<div class="fill"><span class="lbl">تاريخ صب الطوب:</span><span class="dots"></span></div>
+<div class="fill"><span class="lbl">كثافة الطوب (كجم/م³):</span><span class="dots"></span></div>
+<div class="sig"><div>التوقيع</div><div>ملاحظات</div></div>
+''';
+
+/// بناء التقرير كامل كـ HTML
+String buildReportHtml(ReportData d) {
+  // كل قرايات الفترة بتتطبع — مفيش اختصار ومفيش تلخيص، الجدول بيتقسم
+  // على صفحات بدل ما يتقص
+  final rows = d.samples;
+
+  final pages = <String>[
+    _coverPage(d) + _summaryPage(d),
+    _chartPage(d),
+  ];
+
+  // جدول القرايات — مقسوم على صفحات
+  if (rows.isEmpty) {
+    pages.add('''<h2>القرايات</h2><div class="note">مفيش قرايات في الفترة دي.</div>''');
+  } else {
+    for (var start = 0; start < rows.length; start += kRowsPerPage) {
+      final end = (start + kRowsPerPage) > rows.length
+          ? rows.length
+          : start + kRowsPerPage;
+      final chunk = rows.sublist(start, end);
+      final buf = StringBuffer()
+        ..writeln('<h2>القرايات (${start + 1} – $end) من ${rows.length}</h2>');
+      buf.writeln(_tableHead());
+      for (final s in chunk) {
+        buf.writeln(_tableRow(s));
+      }
+      buf.writeln('</table>');
+      pages.add(buf.toString());
+    }
+  }
+
+  // ظروف التجربة: نلحقها بآخر صفحة جدول لو فيها مكان، وإلا صفحة لوحدها
+  final lastRows = rows.isEmpty ? 0 : rows.length - ((rows.length - 1) ~/ kRowsPerPage) * kRowsPerPage;
+  final lastIsEmpty = rows.isEmpty;
+  if (!lastIsEmpty && lastRows <= 12) {
+    pages[pages.length - 1] = pages.last + _conditionsBlock();
+  } else {
+    pages.add(_conditionsBlock());
+  }
+
+  final total = pages.length;
+  final body = StringBuffer();
+  for (var i = 0; i < pages.length; i++) {
+    final isLast = i == pages.length - 1;
+    body.writeln('<div class="page${isLast ? ' last' : ''}">');
+    body.writeln(pages[i]);
+    body.writeln(_footer(i + 1, total, d.exportTime));
+    body.writeln('</div>');
+  }
+
+  return '''<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><title>${_esc(d.appName)}</title><style>$_css</style></head>
+<body>
+$body
+</body>
+</html>''';
+}
+
+/// تحويل HTML لـ PDF — محرك الويب بتاع أندرويد هو اللي بيرسم العربي
+Future<Uint8List> buildPdfFromHtml(String html) {
+  // ignore: deprecated_member_use
+  return Printing.convertHtml(
+    html: html,
+    format: const PdfPageFormat(
+      210 * PdfPageFormat.mm,
+      297 * PdfPageFormat.mm,
+      marginAll: 0,
+    ),
+  );
+}
+
+/// اسم الملف: تقرير-عزل-20261219-0513.pdf
+String reportFileName(DateTime t) =>
+    'insulation-report-${t.year}${two(t.month)}${two(t.day)}-${two(t.hour)}${two(t.minute)}.pdf';
+
+/// مشاركة الـ PDF من خلال شيت المشاركة بتاع أندرويد
+Future<void> sharePdfBytes(Uint8List bytes, String filename) async {
+  try {
+    final dir = await getTemporaryDirectory();
+    final shareDir = Directory('${dir.path}/share_plus');
+    await shareDir.create(recursive: true);
+    final file = File('${shareDir.path}/$filename');
+    await file.writeAsBytes(bytes, flush: true);
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(file.path, mimeType: 'application/pdf')],
+        subject: 'تقرير قياس عزل الطوب',
+      ),
+    );
+  } catch (_) {
+    // لو التخزين أو شيت المشاركة رفضوا، نستخدم مشاركة مكتبة الطباعة
+    await Printing.sharePdf(
+      bytes: bytes,
+      filename: filename,
+      subject: 'تقرير قياس عزل الطوب',
+    );
+  }
+}
+
+/// تصدير كامل: HTML ← PDF ← شيت المشاركة
+Future<Uint8List> exportReport(ReportData data) async {
+  final html = buildReportHtml(data);
+  final pdf = await buildPdfFromHtml(html);
+  await sharePdfBytes(pdf, reportFileName(data.exportTime));
+  return pdf;
+}
