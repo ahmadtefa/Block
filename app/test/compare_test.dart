@@ -79,8 +79,8 @@ void main() {
       // نسبة العزل = ١ − معدل الغرفة ÷ معدل الجو
       expect(c.insulationOf(SensorKind.foam), closeTo(35, 1.5));
       expect(c.insulationOf(SensorKind.normal), closeTo(20, 1.5));
-      expect(c.exposureSummary, contains('الفوم أبعد عن الجو وأبطأ تغيّر'));
-      expect(c.exposureSummary, contains('يعني عزله أحسن'));
+      expect(c.exposureSummary, contains('الفوم أبعد عن الجو وأبطأ تغيّرًا'));
+      expect(c.exposureSummary, contains('مش حكم على عزل المادة'));
       // الفرق اللحظي عن الجو من آخر قراية في الفترة
       final last = c.run.last;
       expect(c.instantGapToAmbient(SensorKind.foam),
@@ -114,10 +114,17 @@ void main() {
       expect(c.likelyControlled(SensorKind.foam), isTrue);
       expect(c.likelyControlled(SensorKind.normal), isFalse);
 
-      // المهم: البرنامج ما يقولش إن الطوب العادي بيعزل أحسن
+      // مؤشرين متعارضين: مفيش فايز، مفيش ادعاء تكييف، والجملة تقول مش قادر أحدد
       expect(c.exposureSummary, isNot(contains('بيعزل أحسن من')));
-      expect(c.verdict, contains('الفوم أبرد'));
-      expect(c.verdict, contains('مش من الحيطة'));
+      expect(c.verdict, contains('غرفة الفوم أبرد من الجو'));
+      expect(c.verdict, contains('المؤشرين متعارضين'));
+      expect(c.verdict, contains('مش قادر أحدد'));
+      expect(c.verdict, isNot(contains('عزله أحسن')));
+      expect(c.verdict, isNot(contains('تكييف')));
+      expect(c.verdict, isNot(contains('مش من الحيطة')));
+      expect(c.verdict, contains('سعة التذبذب'));
+      expect(c.verdict, contains('ميل الاتجاه'));
+      expect(c.exposureSummary, c.verdict);
     });
 
     test('الميل بيفرّق بين غرفة بتقرب من الجو (تسريب) وغرفة ثابتة', () {
@@ -136,6 +143,7 @@ void main() {
       expect(c.meanOffsetOf(SensorKind.foam)!, lessThan(0));
       final line = c.trendLine(SensorKind.foam);
       expect(line, anyOf(isNull, contains('بتبعد')));
+      expect(line ?? '', isNot(contains('تسريب')));
     });
 
     test('الجو ثابت: مفيش قسمة على صفر ونقول «الجو ثابت»', () {

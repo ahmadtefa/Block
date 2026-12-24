@@ -76,8 +76,8 @@ void main() {
     await openTab(tester, 'الرسم');
 
     // قسم المقارنة أول حاجة في الصفحة (قبل الرسم)
-    expect(find.text('مين بيعزل أحسن؟'), findsOneWidget);
-    expect(find.textContaining('الفوم أبعد عن الجو وأبطأ تغيّر'),
+    expect(find.text('مين أبعد عن الجو وأبطأ تغيّرًا؟'), findsOneWidget);
+    expect(find.textContaining('الفوم أبعد عن الجو وأبطأ تغيّرًا'),
         findsOneWidget);
     expect(find.textContaining('تخفيض تذبذب'), findsWidgets);
     expect(find.text('تخفيض تذبذب الجو'), findsNWidgets(2));

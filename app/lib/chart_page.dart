@@ -622,7 +622,7 @@ class ChartPage extends StatelessWidget {
               const SizedBox(width: 8),
               const Expanded(
                 child: Text(
-                  'مين بيعزل أحسن؟',
+                  'مين أبعد عن الجو وأبطأ تغيّرًا؟',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
                 ),
               ),

@@ -171,14 +171,14 @@ void main() {
       final html = buildReportHtml(data());
 
       // العنوان والأرقام الأساسية
-      expect(html, contains('المقارنة بالجو — مين بيعزل أحسن؟'));
+      expect(html, contains('المقارنة بالجو — مين أبعد عن الجو وأبطأ تغيّرًا؟'));
       expect(html, contains('معدل التغير (°/ساعة)'));
       expect(html, contains('تخفيض التذبذب'));
       expect(html, contains('بطء الاستجابة'));
       expect(html, contains('نسبة عزل غرفة الفوم'));
       expect(html, contains('نسبة عزل الطوب العادي'));
       expect(html, contains('معدل تغيّر الجو في الساعة'));
-      expect(html, contains('الفوم أبعد عن الجو وأبطأ تغيّر'));
+      expect(html, contains('الفوم أبعد عن الجو وأبطأ تغيّرًا'));
       // الأرقام نفسها: ٣٥٪ للفوم و٢٠٪ للعادي
       expect(html, contains('35٪'));
       expect(html, contains('20٪'));

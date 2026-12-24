@@ -331,7 +331,7 @@ String _comparisonPage(ReportData d) {
   final ambientRate = c.ambientRate;
 
   return '''
-<h2>المقارنة بالجو — مين بيعزل أحسن؟</h2>
+<h2>المقارنة بالجو — مين أبعد عن الجو وأبطأ تغيّرًا؟</h2>
 <div class="verdict">${_esc(c.exposureSummary)}</div>
 
 ${d.stuckSensors.isEmpty ? '' : '<div class="verdict" style="background:#fdeeee;border-color:#e3a4a4">تحذير: حساس واقف — ' '${_esc(d.stuckSensors.join(' و'))}. القراية ثابتة من أكتر من ٣ ساعات والتانيين بيتغيروا، فتخفيض التذبذب والمعدلات مش موثوقة.</div>'}
