@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'chart.dart';
 import 'compare.dart';
+import 'experiment.dart';
 import 'fmt.dart';
 import 'theme.dart';
 
@@ -23,6 +24,12 @@ class ChartPage extends StatelessWidget {
 
   /// خطأ سحب القرايات المحفوظة (لو حصل)
   final String? historyError;
+
+  /// التجربة اللي التحليل بيتحسب عليها (null = آخر فترة)
+  final Experiment? experiment;
+
+  /// حساسات واقفة
+  final List<SensorKind> stuckSensors;
   final int intervalSeconds;
   final int rangeHours;
   final RigComparison comparison;
@@ -32,6 +39,8 @@ class ChartPage extends StatelessWidget {
     required this.samples,
     this.deviceAnswers = false,
     this.historyError,
+    this.experiment,
+    this.stuckSensors = const [],
     required this.intervalSeconds,
     required this.rangeHours,
     required this.comparison,
@@ -99,6 +108,14 @@ class ChartPage extends StatelessWidget {
       child: ListView(
         padding: EdgeInsets.fromLTRB(landscape ? 12 : 14, 8, landscape ? 12 : 14, 20),
         children: [
+          _experimentStrip(context),
+          const SizedBox(height: 10),
+          if (stuckSensors.isNotEmpty) ...[
+            _stuckCard(context),
+            const SizedBox(height: 10),
+          ],
+          _degreeHoursCard(context),
+          const SizedBox(height: 12),
           if (historyError != null) ...[
             _historyErrorCard(context, historyError!),
             const SizedBox(height: 12),
@@ -108,6 +125,157 @@ class ChartPage extends StatelessWidget {
           chart,
           const SizedBox(height: 12),
           result,
+        ],
+      ),
+    );
+  }
+
+  /// شريط «التجربة الحالية: … من … لـ…»
+  Widget _experimentStrip(BuildContext context) {
+    final e = experiment;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: cardColor(context),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: e == null
+              ? lineColor(context)
+              : kGoodColor.withValues(alpha: 0.5),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            e == null ? Icons.timeline_outlined : Icons.science_outlined,
+            size: 16,
+            color: e == null
+                ? mutedColor(context)
+                : Theme.of(context).colorScheme.primary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              e == null
+                  ? 'التحليل على آخر $rangeHours ساعة (من آخر قراية)'
+                  : 'التجربة الحالية: ${e.name} — ${e.rangeLabel}',
+              maxLines: 2,
+              style: const TextStyle(fontSize: 12, height: 1.4),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// درجات-ساعة فوق ٢٦° لكل حساس
+  Widget _degreeHoursCard(BuildContext context) {
+    final c = comparison;
+    Widget cell(SensorKind k) {
+      final v = c.degreeHoursOf(k);
+      return Expanded(
+        child: Column(
+          children: [
+            Text(
+              k.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: colorOf(k),
+              ),
+            ),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                v == null ? '—' : v.toStringAsFixed(1),
+                textDirection: TextDirection.ltr,
+                style: TextStyle(
+                  fontSize: 40,
+                  height: 1.1,
+                  fontWeight: FontWeight.bold,
+                  color: colorOf(k),
+                ),
+              ),
+            ),
+            Text(
+              'درجة-ساعة',
+              style: TextStyle(fontSize: 9.5, color: mutedColor(context)),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: BoxDecoration(
+        color: cardColor(context),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: lineColor(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'درجات-ساعة فوق ٢٦°',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+          ),
+          const SizedBox(height: 6),
+          Row(children: [
+            cell(SensorKind.foam),
+            cell(SensorKind.normal),
+            cell(SensorKind.ambient),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+            'مجموع (الحرارة − ٢٦) × عدد الساعات للأجزاء اللي فوق ٢٦ بس — '
+            'كل ما يقل، الجو كان أبرد جوه.',
+            style: TextStyle(
+                fontSize: 10.5, color: mutedColor(context), height: 1.4),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stuckCard(BuildContext context) {
+    final names = stuckSensors.map((k) => k.label).join(' و');
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: kBadColor.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: kBadColor.withValues(alpha: 0.55), width: 1.4),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.warning_amber_rounded, size: 22, color: kBadColor),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'حساس واقف: $names',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: kBadColor,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                const Text(
+                  'القراية ثابتة من أكتر من ٣ ساعات والتانيين بيتغيروا — '
+                  'نسبة العزل والمعدلات مش موثوقة.',
+                  style: TextStyle(fontSize: 11.5, height: 1.5),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

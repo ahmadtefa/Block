@@ -73,13 +73,14 @@ void main() {
       expect(html, contains(sampleTimeLabel(d.samples.last)));
 
       // الجدول اتقسم على صفحات والفوتر شايل رقم كل صفحة
-      expect(tablePages(html), 12);
+      expect(tablePages(html), 8); // ٢٨٨ ÷ ٣٦ سطر في الصفحة
       // الفوتر شايل رقم كل صفحة، وآخر صفحة رقمها = عدد الصفحات
       final footers = RegExp(r'صفحة (\d+) من (\d+)').allMatches(html).toList();
       expect(footers, isNotEmpty);
       final total = footers.first.group(2);
       expect(footers.last.group(1), total);
-      expect(int.parse(total!), greaterThanOrEqualTo(15));
+      // ٣ صفحات مقدمة + ٨ صفحات جدول
+      expect(int.parse(total!), greaterThanOrEqualTo(11));
     });
 
     test('القراية الناقصة بتظهر ناقصة (—) ومش بتتشال من الجدول', () {
@@ -162,6 +163,38 @@ void main() {
       final html = buildReportHtml(data(samples: samples));
       expect(html, contains('الجو ثابت'));
       expect(html, contains('نسبة العزل مش محسوبة'));
+    });
+
+    test('درجات-ساعة والتجربة وتحذير الحساس الواقف في التقرير', () {
+      final list = dummyHistory(count: 60).samples;
+      final html = buildReportHtml(ReportData(
+        appName: kPdfAppName,
+        exportTime: DateTime(2026, 12, 24, 2, 49),
+        deviceUrl: 'http://192.168.4.1',
+        firmware: '1.1',
+        intervalSeconds: 300,
+        rangeHours: 24,
+        samples: list,
+        comparison: compareSamples(list, intervalSeconds: 300),
+        clockLabel: 'وقت من النت',
+        experimentName: 'تجربة 24/12 02:49',
+        experimentRange: 'من 24/12 02:49 لـ 24/12 07:49',
+        stuckSensors: const ['غرفة الطوب العادي'],
+      ));
+      expect(html, contains('درجات-ساعة فوق ٢٦°'));
+      expect(html, contains('درجة-ساعة = مجموع'));
+      expect(html, contains('تجربة: تجربة 24/12 02:49'));
+      expect(html, contains('من 24/12 02:49 لـ 24/12 07:49'));
+      expect(html, contains('حساس واقف — غرفة الطوب العادي'));
+    });
+
+    test('جدول القرايات بيتقسم على صفحات وراس الجدول بيتكرر', () {
+      final d = data(count: 288);
+      final html = buildReportHtml(d);
+      expect(tablePages(html), 8);
+      expect('<th>الوقت</th>'.allMatches(html).length, greaterThanOrEqualTo(8));
+      final footers = RegExp(r'صفحة (\d+) من (\d+)').allMatches(html).toList();
+      expect(footers.length, greaterThanOrEqualTo(11));
     });
 
     test('اسم الملف', () {

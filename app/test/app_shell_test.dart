@@ -2,6 +2,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:insulation_rig/chart.dart';
+import 'package:insulation_rig/api.dart';
+import 'package:insulation_rig/compare.dart';
+import 'package:insulation_rig/experiment.dart';
+import 'package:insulation_rig/experiments_page.dart';
+import 'package:insulation_rig/theme.dart';
 import 'package:insulation_rig/main.dart';
 
 import 'fixtures.dart';
@@ -152,6 +157,134 @@ void main() {
     // نفس العمود وارتفاع مختلف
     expect((foam.center.dx - normal.center.dx).abs(), lessThan(2));
     expect(normal.center.dy, greaterThan(foam.center.dy + 40));
+  });
+
+  testWidgets('درجات-ساعة ظاهرة في صفحة الرسم', (tester) async {
+    await pumpApp(tester);
+    await openTab(tester, 'الرسم');
+    expect(find.text('درجات-ساعة فوق ٢٦°'), findsOneWidget);
+    expect(find.text('درجة-ساعة'), findsNWidgets(3));
+  });
+
+  testWidgets('حساس واقف: تحذير واضح في صفحة القرايات', (tester) async {
+    final start = DateTime(2026, 12, 24, 0, 0);
+    final samples = [
+      for (var i = 0; i < 48; i++)
+        Sample(
+          rawTime: fmtDeviceTime(start.add(Duration(minutes: 5 * i))),
+          boot: 1,
+          foam: 28.0,
+          normal: 30 + i * 0.1,
+          ambient: 33 + i * 0.15,
+        ),
+    ];
+    tester.view.physicalSize = portrait;
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(InsulationRigApp(
+      themeMode: ThemeMode.dark,
+      autoPoll: false,
+      initialReading: dummyReading(),
+      initialHistory: History(
+        intervalSeconds: 300,
+        clock: 'NTP',
+        firmware: '1.1',
+        samples: samples,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('حساس واقف'), findsOneWidget);
+    expect(find.textContaining('القراية مش بتتغير خالص'), findsOneWidget);
+  });
+
+  testWidgets('صفحة التجارب: قائمة، اختيار، ومقارنة اتنين', (tester) async {
+    final a = Experiment(
+      id: '1',
+      name: 'تجربة الفوم',
+      startedAt: DateTime(2026, 12, 23, 8),
+      endedAt: DateTime(2026, 12, 23, 20),
+    );
+    final b = Experiment(
+      id: '2',
+      name: 'تجربة العادي',
+      startedAt: DateTime(2026, 12, 22, 8),
+      endedAt: DateTime(2026, 12, 22, 20),
+    );
+    var selected = null as Experiment?;
+    var comparing = false;
+    Experiment? cmpA;
+    Experiment? cmpB;
+    var started = false;
+
+    final history = dummyHistory().samples;
+    RigComparison analysis(Experiment e) =>
+        compareSamples(history, intervalSeconds: 300);
+
+    tester.view.physicalSize = portrait;
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: darkTheme(),
+      locale: const Locale('ar'),
+      home: StatefulBuilder(
+        builder: (context, setState) => Scaffold(
+          body: ExperimentsPage(
+            experiments: [a, b],
+            selected: selected,
+            storeReady: true,
+            storeError: null,
+            onStart: () => setState(() => started = true),
+            onStop: () {},
+            onSelect: (e) => setState(() => selected = e),
+            onRename: (e, n) {},
+            onDelete: (e) {},
+            analysisOf: analysis,
+            comparing: comparing,
+            compareA: cmpA,
+            compareB: cmpB,
+            onToggleCompare: () => setState(() => comparing = !comparing),
+            onPickCompare: (e) => setState(() {
+              if (cmpA?.id == e.id) {
+                cmpA = null;
+              } else if (cmpB?.id == e.id) {
+                cmpB = null;
+              } else if (cmpA == null) {
+                cmpA = e;
+              } else {
+                cmpB = e;
+              }
+            }),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('التجربة الحالية'), findsOneWidget);
+    expect(find.text('تجربة الفوم'), findsOneWidget);
+    expect(find.text('تجربة العادي'), findsOneWidget);
+
+    // زر «ابدأ تجربة» بيشتغل
+    await tester.tap(find.text('ابدأ تجربة'));
+    await tester.pumpAndSettle();
+    expect(started, isTrue);
+
+    // اختيار تجربة للتحليل
+    await tester.tap(find.text('تجربة الفوم'));
+    await tester.pumpAndSettle();
+    expect(selected?.id, '1');
+
+    // مقارنة اتنين
+    await tester.tap(find.text('قارن اتنين'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تجربة الفوم'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تجربة العادي'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('مقارنة: تجربة الفوم مقابل تجربة العادي'),
+        findsOneWidget);
+    expect(find.text('الفرق'), findsOneWidget);
   });
 
   testWidgets('حساس مفصول بيظهر عليه «مفصول»', (tester) async {

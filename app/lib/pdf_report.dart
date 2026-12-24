@@ -36,6 +36,13 @@ class ReportData {
   final Uint8List? chartPng;
   final String clockLabel;
 
+  /// اسم التجربة (لو التحليل على تجربة)
+  final String? experimentName;
+  final String? experimentRange;
+
+  /// حساسات واقفة وقت التصدير
+  final List<String> stuckSensors;
+
   const ReportData({
     required this.appName,
     required this.exportTime,
@@ -47,13 +54,16 @@ class ReportData {
     required this.comparison,
     this.chartPng,
     this.clockLabel = '',
+    this.experimentName,
+    this.experimentRange,
+    this.stuckSensors = const [],
   });
 }
 
 const String kPdfAppName = 'قياس عزل الطوب';
 
-/// عدد سطور الجدول في الصفحة الواحدة
-const int kRowsPerPage = 24;
+/// عدد سطور جدول القرايات في الصفحة الواحدة (خط صغير منظم)
+const int kRowsPerPage = 36;
 
 String _esc(String s) => s
     .replaceAll('&', '&amp;')
@@ -93,6 +103,7 @@ table.grid th { background: #eef3f7; color: #24404f; font-size: 9.5pt;
   padding: 1.8mm 1.5mm; border: 0.25mm solid #d7e0e7; text-align: center; }
 table.grid td { font-size: 9.5pt; padding: 1.5mm 1.5mm; text-align: center;
   border: 0.25mm solid #e3e9ee; }
+table.compact td, table.compact th { font-size: 8.2pt; padding: 0.9mm 1mm; }
 table.grid tr:nth-child(even) td { background: #f8fafb; }
 td.name { text-align: right; }
 .verdict { margin-top: 5mm; padding: 3.5mm 4mm; background: #eef8f0;
@@ -133,7 +144,8 @@ String _coverPage(ReportData d) {
   <tr><th>إصدار الفيرموير</th><td>${_esc(fw)}</td></tr>
   <tr><th>الحساسات</th><td>${SensorKind.values.map((k) => k.longLabel).join(' — ')}</td></tr>
   <tr><th>مدة القراية (التسجيل)</th><td>${intervalLabel(d.intervalSeconds)}</td></tr>
-  <tr><th>الفترة المشمولة</th><td>آخر ${d.rangeHours} ساعة — ${d.samples.length} قراية</td></tr>
+  <tr><th>الفترة المشمولة</th><td>${d.experimentName == null ? 'آخر ${d.rangeHours} ساعة' : 'تجربة: ${_esc(d.experimentName!)}'} — ${d.samples.length} قراية</td></tr>
+  ${d.experimentRange == null ? '' : '<tr><th>وقت التجربة</th><td>${_esc(d.experimentRange!)}</td></tr>'}
   <tr><th>من — إلى</th><td>${_esc(first ?? '—')} — ${_esc(last ?? '—')}</td></tr>
   <tr><th>مصدر وقت الجهاز</th><td>${_esc(clock)}</td></tr>
 </table>
@@ -217,6 +229,8 @@ String _comparisonPage(ReportData d) {
 <h2>المقارنة بالجو — مين بيعزل أحسن؟</h2>
 <div class="verdict">${_esc(c.exposureSummary)}</div>
 
+${d.stuckSensors.isEmpty ? '' : '<div class="verdict" style="background:#fdeeee;border-color:#e3a4a4">تحذير: حساس واقف — ' '${_esc(d.stuckSensors.join(' و'))}. القراية ثابتة من أكتر من ٣ ساعات والتانيين بيتغيروا، فنسبة العزل والمعدلات مش موثوقة.</div>'}
+
 <div class="kpi">
   <div><span class="v">${foamIns == null ? '—' : '${foamIns.round()}٪'}</span><span class="l">نسبة عزل غرفة الفوم</span></div>
   <div><span class="v">${normalIns == null ? '—' : '${normalIns.round()}٪'}</span><span class="l">نسبة عزل الطوب العادي</span></div>
@@ -227,6 +241,19 @@ String _comparisonPage(ReportData d) {
   <tr><th>الحساس</th><th>معدل التغير (°/ساعة)</th><th>نسبة العزل</th><th>بطء الاستجابة</th><th>الفرق دلوقتي عن الجو</th></tr>
   ${SensorKind.values.map(row).join('\n  ')}
 </table>
+
+<h2>درجات-ساعة فوق ٢٦°</h2>
+<table class="grid">
+  <tr><th>الحساس</th><th>درجات-ساعة</th><th>معدل التغير (°/ساعة)</th></tr>
+  ${[SensorKind.foam, SensorKind.normal, SensorKind.ambient].map((k) {
+    final dh = c.degreeHoursOf(k);
+    final rt = c.rateOf(k);
+    return '<tr><td class="name">${k.longLabel}</td>'
+        '<td>${dh == null ? '—' : dh.toStringAsFixed(2)}</td>'
+        '<td>${rt == null ? '—' : rt.toStringAsFixed(2)}</td></tr>';
+  }).join('\n  ')}
+</table>
+<div class="note">درجة-ساعة = مجموع (الحرارة − ٢٦) × عدد الساعات للأجزاء اللي فوق ٢٦ بس.</div>
 
 <div class="note">
   معدل التغير = (أعلى حرارة − أقل حرارة) ÷ عدد ساعات الفترة (${c.run.length} قراية × ${intervalLabel(d.intervalSeconds)}).
@@ -253,7 +280,7 @@ String _chartPage(ReportData d) {
 }
 
 String _tableHead() => '''
-<table class="grid">
+<table class="grid compact">
   <tr><th>الوقت</th><th>غرفة الفوم</th><th>غرفة الطوب العادي</th><th>الهوا بره</th></tr>''';
 
 String _tableRow(Sample s) => '<tr>'

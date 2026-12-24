@@ -80,6 +80,10 @@ void main() {
         initialHistory: dummyHistory(),
       ),
     ));
+    // تحميل أرشيف التجارب بيعمل I/O حقيقي
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    });
     await tester.pumpAndSettle();
   }
 
@@ -100,4 +104,5 @@ void main() {
   shotTest('settings-portrait', const Size(1170, 2532), 2);
   // نفس الموبايل بالعرض 844×390
   shotTest('home-landscape', const Size(2532, 1170), 0);
+  shotTest('experiments-portrait', const Size(1170, 2532), 2);
 }

@@ -6,6 +6,9 @@
 // ============================================================
 
 // ignore: deprecated_member_use
+import 'dart:io';
+
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -23,6 +26,7 @@ class InsulationRigApp extends StatelessWidget {
   final Reading? initialReading;
   final History? initialHistory;
   final int initialTab;
+  final Directory? dataDir;
 
   const InsulationRigApp({
     super.key,
@@ -32,6 +36,7 @@ class InsulationRigApp extends StatelessWidget {
     this.initialReading,
     this.initialHistory,
     this.initialTab = 0,
+    this.dataDir,
   });
 
   @override
@@ -58,6 +63,7 @@ class InsulationRigApp extends StatelessWidget {
         initialReading: initialReading,
         initialHistory: initialHistory,
         initialTab: initialTab,
+        dataDir: dataDir,
       ),
     );
   }

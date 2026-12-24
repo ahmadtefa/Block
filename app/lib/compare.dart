@@ -22,6 +22,21 @@ const double kAmbientRateStable = 0.05;
 /// أقل عدد قرايات يُحسب عليه معدل ونسبة عزل
 const int kMinSamplesForRate = 3;
 
+/// عتبة حساب درجات-الساعة (درجة مئوية)
+const double kDegreeHourThreshold = 26.0;
+
+/// أقل من كده (بالدرجة) يعتبر الحساس ما اتغيّرش خالص
+const double kStuckRange = 0.1;
+
+/// التانيين لازم يكونوا بيتغيروا بقد كده على الأقل عشان نقول «حساس واقف»
+const double kActiveRange = 0.5;
+
+/// أقل مدة (بالساعات) عشان نحكم إن حساس واقف
+const double kStuckMinHours = 3.0;
+
+/// مشاكل الحساس
+enum SensorIssue { missing, stuck }
+
 /// إحصاء حساس واحد على الفترة المختارة
 class SensorStats {
   final double? min;
@@ -172,6 +187,55 @@ class RigComparison {
     return '$better بيعزل أحسن من $worse — '
         '${hi.round()}٪ مقابل ${lo.round()}٪ (فرق ${(hi - lo).round()} نقطة).';
   }
+
+  /// درجات-ساعة فوق ٢٦°: مجموع (الحرارة − ٢٦) × عدد الساعات،
+  /// للأجزاء اللي فوق ٢٦ بس. رقم بيقول «قد إيه الحر تراكم».
+  /// كل قراية بتمثل المدة اللي قبلها (مدة القراية)، فـ٢٨° على ١٣ قراية
+  /// كل ٥ دقايق = ٢ × ١٣ × (٥/٦٠) = ٢.١٧ درجة-ساعة.
+  double? degreeHoursOf(SensorKind k) {
+    if (run.length < 2) return null;
+    final hours = intervalSeconds / 3600.0;
+    var sum = 0.0;
+    var seen = false;
+    for (final s in run) {
+      final v = s.valueOf(k);
+      if (v == null) continue;
+      seen = true;
+      if (v > kDegreeHourThreshold) {
+        sum += (v - kDegreeHourThreshold) * hours;
+      }
+    }
+    return seen ? sum : null;
+  }
+
+  /// مدة التشغيل اللي القياس اتعمل عليها بالساعات
+  double get spanHours =>
+      run.length < 2 ? 0 : (run.length - 1) * intervalSeconds / 3600.0;
+
+  /// مشاكل الحساسات: مفصول خالص، أو واقف على نفس القراية والتانيين بيتغيروا
+  Map<SensorKind, SensorIssue> get issues {
+    final out = <SensorKind, SensorIssue>{};
+    for (final k in SensorKind.values) {
+      final s = statOf(k);
+      if (s.count == 0) {
+        out[k] = SensorIssue.missing;
+        continue;
+      }
+      if (spanHours < kStuckMinHours) continue;
+      final range = rangeOf(k) ?? 0;
+      if (range > kStuckRange) continue;
+      final othersChange = SensorKind.values.any((o) =>
+          o != k && (rangeOf(o) ?? 0) >= kActiveRange);
+      if (othersChange) out[k] = SensorIssue.stuck;
+    }
+    return out;
+  }
+
+  /// الحساسات الواقفة بس (اللي القراية بتاعتها ما اتغيرتش والتانيين بيتغيروا)
+  List<SensorKind> get stuckSensors => [
+        for (final e in issues.entries)
+          if (e.value == SensorIssue.stuck) e.key,
+      ];
 
   /// وقت أكبر فرق لحظي (لو معروف)
   String? get maxGapAt {

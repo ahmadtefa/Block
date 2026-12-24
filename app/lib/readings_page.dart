@@ -20,6 +20,9 @@ class ReadingsPage extends StatelessWidget {
 
   /// مصدر وقت الجهاز: NTP أو UP (عدّاد تشغيل)
   final String clock;
+
+  /// حساسات قرايتها ما اتغيرتش والتانيين بيتغيروا
+  final List<SensorKind> stuckSensors;
   final DateTime? lastUpdate;
   final String? error;
   final bool loading;
@@ -32,6 +35,7 @@ class ReadingsPage extends StatelessWidget {
     super.key,
     required this.reading,
     this.clock = '',
+    this.stuckSensors = const [],
     required this.lastUpdate,
     required this.error,
     required this.loading,
@@ -94,6 +98,10 @@ class ReadingsPage extends StatelessWidget {
             if (_missing.isNotEmpty) ...[
               const SizedBox(height: 10),
               _missingBanner(context),
+            ],
+            if (stuckSensors.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              _stuckBanner(context),
             ],
             SizedBox(height: gap),
             Expanded(
@@ -257,6 +265,47 @@ class ReadingsPage extends StatelessWidget {
           ],
         ),
       );
+
+  /// تحذير واضح: حساس قاعد على نفس القراية والتانيين بيتغيروا
+  Widget _stuckBanner(BuildContext context) {
+    final names = stuckSensors.map((k) => k.label).join(' و');
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: kBadColor.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: kBadColor.withValues(alpha: 0.55), width: 1.4),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.warning_amber_rounded, size: 22, color: kBadColor),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'حساس واقف: $names',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: kBadColor,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                const Text(
+                  'القراية مش بتتغير خالص من أكتر من ٣ ساعات والتانيين بيتغيروا — '
+                  'غالبًا الحساس فاصل أو مش جوه الطوب. الأرقام اللي فوق مش موثوقة.',
+                  style: TextStyle(fontSize: 11.5, height: 1.5),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   String _timeLabel(String raw) {
     final t = parseDeviceTime(raw);

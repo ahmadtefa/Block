@@ -11,17 +11,21 @@
 // ============================================================
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
 import 'chart.dart';
 import 'chart_page.dart';
 import 'compare.dart';
+import 'experiment.dart';
+import 'experiments_page.dart';
 import 'pdf_report.dart';
 import 'readings_page.dart';
 import 'settings_page.dart';
@@ -38,6 +42,9 @@ class AppShell extends StatefulWidget {
   final int initialTab;
   final DateTime Function()? now;
 
+  /// مجلد أرشيف التجارب (الاختبارات بتحط مجلد مؤقت)
+  final Directory? dataDir;
+
   const AppShell({
     super.key,
     this.client,
@@ -46,6 +53,7 @@ class AppShell extends StatefulWidget {
     this.initialHistory,
     this.initialTab = 0,
     this.now,
+    this.dataDir,
   });
 
   @override
@@ -72,6 +80,16 @@ class AppShellState extends State<AppShell> {
   int _pollSeconds = 2;
   int _tab = 0;
 
+  // التجارب
+  ExperimentStore? _store;
+  List<Experiment> _experiments = [];
+  Experiment? _selected;
+  bool _storeReady = false;
+  String? _storeError;
+  bool _comparing = false;
+  Experiment? _cmpA;
+  Experiment? _cmpB;
+
   Timer? _liveTimer; // الوضع الحي
   Timer? _historyTimer; // السجل — كل 5 دقايق
 
@@ -92,6 +110,27 @@ class AppShellState extends State<AppShell> {
       _startTimers();
       _refresh();
     }
+    _initStore();
+  }
+
+  /// أرشيف التجارب: مجلد التطبيق، ولو مش متاح (اختبارات) مجلد مؤقت
+  Future<void> _initStore() async {
+    Directory dir;
+    try {
+      dir = widget.dataDir ?? await getApplicationDocumentsDirectory();
+    } catch (_) {
+      dir = Directory.systemTemp;
+    }
+    final store = ExperimentStore(dir);
+    final list = await store.load();
+    if (!mounted) return;
+    setState(() {
+      _store = store;
+      _experiments = list;
+      _storeError = store.error;
+      _storeReady = true;
+      _selected = store.openOne;
+    });
   }
 
   @override
@@ -240,11 +279,115 @@ class AppShellState extends State<AppShell> {
 
   List<Sample> get _window => windowSamples(_allSamples, _rangeHours, _interval);
 
-  RigComparison get _comparison => compareSamples(
-        _window,
+  /// القرايات اللي التحليل بيتحسب عليها: التجربة المختارة، أو آخر فترة
+  List<Sample> get _analysisSamples {
+    final e = _selected;
+    if (e == null) return _window;
+    return experimentSamples(_allSamples, e);
+  }
+
+  RigComparison _analysisFor(Experiment e) => compareSamples(
+        experimentSamples(_allSamples, e),
         intervalSeconds: _interval,
         currentBoot: _reading?.boot,
       );
+
+  RigComparison get _comparison => compareSamples(
+        _analysisSamples,
+        intervalSeconds: _interval,
+        currentBoot: _reading?.boot,
+      );
+
+  // ---------- التجارب ----------
+
+  Future<void> _startExperiment() async {
+    final store = _store;
+    if (store == null) return;
+    final now = _now();
+    final name = await _askName(Experiment.defaultName(now));
+    if (name == null) return;
+    await store.start(now, name: name);
+    if (!mounted) return;
+    setState(() {
+      _experiments = store.items;
+      _selected = store.openOne;
+    });
+    _toast('التجربة بدأت — القرايات من دلوقتي بتتحسب عليها');
+  }
+
+  Future<void> _stopExperiment() async {
+    final store = _store;
+    final open = store?.openOne;
+    if (store == null || open == null) return;
+    await store.close(open.id, _now());
+    if (!mounted) return;
+    setState(() {
+      _experiments = store.items;
+      if (_selected?.id == open.id) _selected = open.closed(_now());
+    });
+    _toast('التجربة اتقفلت — أرقامها اتثبتت');
+  }
+
+  Future<String?> _askName(String initial) async {
+    final ctrl = TextEditingController(text: initial);
+    final res = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('اسم التجربة'),
+        content: TextField(controller: ctrl, autofocus: true),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('ابدأ'),
+          ),
+        ],
+      ),
+    );
+    return (res == null || res.isEmpty) ? null : res;
+  }
+
+  Future<void> _renameExperiment(Experiment e, String name) async {
+    final store = _store;
+    if (store == null) return;
+    await store.rename(e.id, name);
+    if (!mounted) return;
+    setState(() {
+      _experiments = store.items;
+      if (_selected?.id == e.id) _selected = e.renamed(name);
+    });
+  }
+
+  Future<void> _deleteExperiment(Experiment e) async {
+    final store = _store;
+    if (store == null) return;
+    await store.remove(e.id);
+    if (!mounted) return;
+    setState(() {
+      _experiments = store.items;
+      if (_selected?.id == e.id) _selected = null;
+      if (_cmpA?.id == e.id) _cmpA = null;
+      if (_cmpB?.id == e.id) _cmpB = null;
+    });
+  }
+
+  void _pickCompare(Experiment e) {
+    setState(() {
+      if (_cmpA?.id == e.id) {
+        _cmpA = null;
+      } else if (_cmpB?.id == e.id) {
+        _cmpB = null;
+      } else if (_cmpA == null) {
+        _cmpA = e;
+      } else if (_cmpB == null) {
+        _cmpB = e;
+      } else {
+        _cmpA = _cmpB;
+        _cmpB = e;
+      }
+    });
+  }
 
   bool get _connected =>
       _error == null && (_reading != null || _allSamples.isNotEmpty);
@@ -264,7 +407,7 @@ class AppShellState extends State<AppShell> {
 
   Future<void> _exportPdf() async {
     if (_exporting) return;
-    final samples = _window;
+    final samples = _analysisSamples;
     if (samples.isEmpty) {
       _toast('مفيش قرايات في الفترة دي — التقرير محتاج قرايات');
       return;
@@ -302,6 +445,9 @@ class AppShellState extends State<AppShell> {
         chartPng: png,
         clockLabel:
             _reading?.clock == 'NTP' ? 'وقت من النت' : 'عدّاد تشغيل (مفيش نت)',
+        experimentName: _selected?.name,
+        experimentRange: _selected?.rangeLabel,
+        stuckSensors: [for (final k in _comparison.stuckSensors) k.label],
       );
       await exportReport(data);
       _toast('تقرير PDF جاهز');
@@ -357,6 +503,7 @@ class AppShellState extends State<AppShell> {
             children: [
               ReadingsPage(
                 reading: r,
+                stuckSensors: _comparison.stuckSensors,
                 clock: _derivedClock
                     ? 'DERIVED'
                     : (r?.clock ?? _history?.clock ?? ''),
@@ -369,12 +516,37 @@ class AppShellState extends State<AppShell> {
                 now: _now,
               ),
               ChartPage(
-                samples: _window,
+                samples: _analysisSamples,
+                experiment: _selected,
+                stuckSensors: _comparison.stuckSensors,
                 deviceAnswers: _reading != null,
                 historyError: _historyError,
                 intervalSeconds: _interval,
                 rangeHours: _rangeHours,
                 comparison: _comparison,
+              ),
+              ExperimentsPage(
+                experiments: _experiments,
+                selected: _selected,
+                storeReady: _storeReady,
+                storeError: _storeError,
+                onStart: _startExperiment,
+                onStop: _stopExperiment,
+                onSelect: (e) => setState(() => _selected = e),
+                onRename: _renameExperiment,
+                onDelete: _deleteExperiment,
+                analysisOf: _analysisFor,
+                comparing: _comparing,
+                compareA: _cmpA,
+                compareB: _cmpB,
+                onToggleCompare: () => setState(() {
+                  _comparing = !_comparing;
+                  if (!_comparing) {
+                    _cmpA = null;
+                    _cmpB = null;
+                  }
+                }),
+                onPickCompare: _pickCompare,
               ),
               SettingsPage(
                 urlController: _urlCtrl,
@@ -434,6 +606,11 @@ class AppShellState extends State<AppShell> {
             icon: Icon(Icons.show_chart),
             selectedIcon: Icon(Icons.show_chart),
             label: 'الرسم',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.science_outlined),
+            selectedIcon: Icon(Icons.science),
+            label: 'التجارب',
           ),
           NavigationDestination(
             icon: Icon(Icons.settings_outlined),
