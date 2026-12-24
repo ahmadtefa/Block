@@ -73,7 +73,7 @@ void main() {
       expect(html, contains(sampleTimeLabel(d.samples.last)));
 
       // الجدول اتقسم على صفحات والفوتر شايل رقم كل صفحة
-      expect(tablePages(html), 8); // ٢٨٨ ÷ ٣٦ سطر في الصفحة
+      expect(tablePages(html), 9); // ٢٨٨ ÷ ٣٢ سطر في الصفحة
       // الفوتر شايل رقم كل صفحة، وآخر صفحة رقمها = عدد الصفحات
       final footers = RegExp(r'صفحة (\d+) من (\d+)').allMatches(html).toList();
       expect(footers, isNotEmpty);
@@ -191,8 +191,8 @@ void main() {
     test('جدول القرايات بيتقسم على صفحات وراس الجدول بيتكرر', () {
       final d = data(count: 288);
       final html = buildReportHtml(d);
-      expect(tablePages(html), 8);
-      expect('<th>الوقت</th>'.allMatches(html).length, greaterThanOrEqualTo(8));
+      expect(tablePages(html), 9);
+      expect('<th>الوقت</th>'.allMatches(html).length, greaterThanOrEqualTo(9));
       final footers = RegExp(r'صفحة (\d+) من (\d+)').allMatches(html).toList();
       expect(footers.length, greaterThanOrEqualTo(11));
     });

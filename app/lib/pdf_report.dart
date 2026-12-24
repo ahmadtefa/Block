@@ -63,7 +63,7 @@ class ReportData {
 const String kPdfAppName = 'قياس عزل الطوب';
 
 /// عدد سطور جدول القرايات في الصفحة الواحدة (خط صغير منظم)
-const int kRowsPerPage = 36;
+const int kRowsPerPage = 32;
 
 String _esc(String s) => s
     .replaceAll('&', '&amp;')

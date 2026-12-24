@@ -66,7 +66,8 @@ void main() {
   final enabled = Platform.environment['SHOTS'] == '1';
   final only = Platform.environment['SHOTS_SCREEN'];
 
-  Future<void> pumpApp(WidgetTester tester, Size size, int tab) async {
+  Future<void> pumpApp(WidgetTester tester, Size size, int tab,
+      {Directory? dataDir}) async {
     await _loadFonts();
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 3;
@@ -78,6 +79,7 @@ void main() {
         initialTab: tab,
         initialReading: dummyReading(),
         initialHistory: dummyHistory(),
+        dataDir: dataDir,
       ),
     ));
     // تحميل أرشيف التجارب بيعمل I/O حقيقي
@@ -87,11 +89,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  void shotTest(String name, Size size, int tab) {
+  /// أرشيف تجارب جاهز عشان اللقطة تبان بقرايات حقيقية مش «بيتم التحميل»
+  Directory seedExperiments() {
+    final dir = Directory.systemTemp.createTempSync('shots-exp');
+    File('${dir.path}/experiments.json').writeAsStringSync('''
+[
+ {"id":"e1","name":"تجربة الفوم ٢ سم","start":"2026-12-18T06:00:00.000","end":"2026-12-18T14:00:00.000"},
+ {"id":"e2","name":"تجربة الفوم ٣ سم","start":"2026-12-18T15:00:00.000","end":"2026-12-18T23:00:00.000"},
+ {"id":"e3","name":"تجربة السطح العاكس","start":"2026-12-19T00:00:00.000","end":null}
+]
+''');
+    return dir;
+  }
+
+  void shotTest(String name, Size size, int tab, {Directory? dataDir}) {
     testWidgets(
       'لقطة $name',
       (tester) async {
-        await pumpApp(tester, size, tab);
+        await pumpApp(tester, size, tab, dataDir: dataDir);
         await _shot(tester, name);
       },
       skip: !enabled || (only != null && only != name),
@@ -101,8 +116,9 @@ void main() {
   // موبايل عادي 390×844 منطقي
   shotTest('home-portrait', const Size(1170, 2532), 0);
   shotTest('chart-portrait', const Size(1170, 2532), 1);
-  shotTest('settings-portrait', const Size(1170, 2532), 2);
+  shotTest('settings-portrait', const Size(1170, 2532), 3);
   // نفس الموبايل بالعرض 844×390
   shotTest('home-landscape', const Size(2532, 1170), 0);
-  shotTest('experiments-portrait', const Size(1170, 2532), 2);
+  shotTest('experiments-portrait', const Size(1170, 2532), 2,
+      dataDir: seedExperiments());
 }
