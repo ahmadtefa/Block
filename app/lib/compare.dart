@@ -22,6 +22,10 @@ const double kAmbientRateStable = 0.05;
 /// أقل عدد قرايات يُحسب عليه معدل ونسبة عزل
 const int kMinSamplesForRate = 3;
 
+/// فرق متوسط (بالدرجة) بين الغرفة والجو يعتبر الغرفة «متحكم في حرارتها»
+/// (تكييف أو تدفئة) — ساعتها مقارنة التذبذب بتقيس التكييف مش الحيطة
+const double kControlOffset = 3.0;
+
 /// عتبة حساب درجات-الساعة (درجة مئوية)
 const double kDegreeHourThreshold = 26.0;
 
@@ -237,6 +241,37 @@ class RigComparison {
     return (1 - r / a) * 100;
   }
 
+  /// متوسط فرق الغرفة عن الجو بره (سالب = الغرفة أبرد من الجو)
+  double? meanOffsetOf(SensorKind k) {
+    final r = statOf(k).avg;
+    final a = meanAmbient;
+    if (r == null || a == null) return null;
+    return r - a;
+  }
+
+  /// الغرفة بعيدة عن الجو بفرق كبير — يبان فيها تبريد أو تدفئة
+  bool likelyControlled(SensorKind k) {
+    final o = meanOffsetOf(k);
+    return o != null && o.abs() >= kControlOffset;
+  }
+
+  /// الغرف اللي يبان إن فيها تبريد/تدفئة
+  List<SensorKind> get controlledRooms => [
+        for (final k in [SensorKind.foam, SensorKind.normal])
+          if (likelyControlled(k)) k,
+      ];
+
+  String _roomName(SensorKind k) =>
+      k == SensorKind.foam ? 'غرفة الفوم' : 'غرفة الطوب العادي';
+
+  /// «غرفة الفوم أبرد من الجو بـ٥.٠°»
+  String? offsetLine(SensorKind k) {
+    final o = meanOffsetOf(k);
+    if (o == null) return null;
+    final dir = o <= 0 ? 'أبرد من الجو' : 'أسخن من الجو';
+    return '${_roomName(k)} $dir بـ${o.abs().toStringAsFixed(1)}°';
+  }
+
   /// الفرق اللحظي عن الجو بره (موجب = الغرفة أبرد من بره)
   double? instantGapToAmbient(SensorKind k) {
     if (run.isEmpty) return null;
@@ -247,7 +282,8 @@ class RigComparison {
     return amb - v;
   }
 
-  /// سطر واحد: مين بيعزل أحسن وبكام
+  /// سطر واحد: مين أبعد عن الجو ومين بيخفّض التذبذب أكتر.
+  /// مفيش حكم «بيعزل أحسن» لو غرفة بعيدة عن الجو بفرق كبير (تبريد/تدفئة).
   String get exposureSummary {
     if (!hasData) return 'لسه مفيش قرايات كفاية للمقارنة.';
     if (run.length < kMinSamplesForRate) {
@@ -255,20 +291,34 @@ class RigComparison {
           'على الأقل عشان نحسب المعدل.';
     }
     if (ambientRateSteady) {
-      return 'الجو ثابت في الفترة دي — مفيش تغيّر نقيس بيه نسبة العزل.';
+      return 'الجو ثابت في الفترة دي — مفيش تغيّر نقيس بيه تخفيض التذبذب.';
     }
     final f = insulationOf(SensorKind.foam);
     final n = insulationOf(SensorKind.normal);
     if (f == null || n == null) {
-      return 'فيه قرايات ناقصة — نسبة العزل مش مكتملة.';
+      return 'فيه قرايات ناقصة — الأرقام مش مكتملة.';
     }
+
+    final parts = [
+      offsetLine(SensorKind.foam),
+      offsetLine(SensorKind.normal),
+    ].whereType<String>().join('، ');
+
+    final controlled = controlledRooms;
+    if (controlled.isNotEmpty) {
+      final names = controlled.map(_roomName).join(' و');
+      return '$parts. $names بعيدة عن الجو بفرق كبير — لو فيها تبريد أو '
+          'تدفئة شغال، الرقم ده بيقيس التكييف مش الحيطة، فمش بنقول مين '
+          'بيعزل أحسن. قارن تاني والتكييف مقفول.';
+    }
+
     final foamBetter = f >= n;
     final better = foamBetter ? 'الفوم' : 'الطوب العادي';
     final worse = foamBetter ? 'الطوب العادي' : 'الفوم';
     final hi = foamBetter ? f : n;
     final lo = foamBetter ? n : f;
-    return '$better بيعزل أحسن من $worse — '
-        '${hi.round()}٪ مقابل ${lo.round()}٪ (فرق ${(hi - lo).round()} نقطة).';
+    return '$parts. $better بيخفّض تذبذب الجو أكتر من $worse — '
+        '${hi.round()}٪ مقابل ${lo.round()}٪.';
   }
 
   /// درجات-ساعة فوق ٢٦°: مجموع (الحرارة − ٢٦) × عدد الساعات،
@@ -382,7 +432,18 @@ class RigComparison {
             'يعني ${(kMinValidReadings * 5 / 60).round()} ساعة تسجيل متواصل.',
       ),
       ValidityCheck(
-        'مُعامل التخفيض أكبر من ١ (نسبة العزل سالبة)',
+        'غرفة بعيدة عن الجو بفرق كبير (تبريد/تدفئة)',
+        controlledRooms.isEmpty
+            ? 'مفيش'
+            : controlledRooms
+                .map((k) => offsetLine(k) ?? _roomName(k))
+                .join('، '),
+        controlledRooms.isEmpty,
+        'لو فيه تكييف أو تدفئة شغال في الغرفة، الفرق ده جاي من الجهاز مش من '
+            'الحيطة — قارن تاني والتكييف مقفول عشان تعرف عزل الحيط.',
+      ),
+      ValidityCheck(
+        'مُعامل التخفيض أكبر من ١ (تخفيض التذبذب سالب)',
         worstDf == null ? 'مش معروف' : 'DF = ${worstDf.toStringAsFixed(2)}',
         worstDf == null ? false : worstDf <= 1,
         'ده معناه إن الغرفة بتتغير أسرع من الجو — يا إما القرايات لسه قليلة، '
@@ -440,8 +501,14 @@ class RigComparison {
       lagText = ' وذروة الفوم بتتأخر ${formatHours(lagF)} عن ذروة الجو';
     }
 
+    final controlled = controlledRooms;
+    final controlNote = controlled.isEmpty
+        ? ''
+        : ' بس ${controlled.map(_roomName).join(' و')} بعيدة عن الجو بفرق كبير '
+            '— لو فيها تكييف أو تدفئة، الفرق ده مش من الحيطة.';
+
     return '$better أبرد من $worse بـ $diff درجة في أعلى حرارة$lagText — '
-        'يعني $better بيعزل أحسن في الفترة اللي اتقاست.';
+        'يعني $better بيعزل أحسن في الفترة اللي اتقاست.$controlNote';
   }
 
   /// تفاصيل قصيرة تحت الجملة

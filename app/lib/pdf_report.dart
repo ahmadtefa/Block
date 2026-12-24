@@ -241,7 +241,7 @@ String _theoryBlock(ReportData d) {
   return '''
 <h2>المتوقع نظريًا (ISO 13786)</h2>
 <table class="grid">
-  <tr><th>الحيطة</th><th>f</th><th>إزاحة الزمن</th><th>عزل متوقع</th><th>U (W/m²K)</th><th>المقاس (الفرق)</th></tr>
+  <tr><th>الحيطة</th><th>f</th><th>إزاحة الزمن</th><th>تخفيض متوقع</th><th>U (W/m²K)</th><th>المقاس (الفرق)</th></tr>
   ${row('غرفة الفوم', t.foamOwn, t.foamThickness, d.comparison.insulationOf(SensorKind.foam))}
   ${row('غرفة الطوب العادي', t.normalOwn, t.normalThickness, d.comparison.insulationOf(SensorKind.normal))}
 </table>
@@ -334,7 +334,7 @@ String _comparisonPage(ReportData d) {
 <h2>المقارنة بالجو — مين بيعزل أحسن؟</h2>
 <div class="verdict">${_esc(c.exposureSummary)}</div>
 
-${d.stuckSensors.isEmpty ? '' : '<div class="verdict" style="background:#fdeeee;border-color:#e3a4a4">تحذير: حساس واقف — ' '${_esc(d.stuckSensors.join(' و'))}. القراية ثابتة من أكتر من ٣ ساعات والتانيين بيتغيروا، فنسبة العزل والمعدلات مش موثوقة.</div>'}
+${d.stuckSensors.isEmpty ? '' : '<div class="verdict" style="background:#fdeeee;border-color:#e3a4a4">تحذير: حساس واقف — ' '${_esc(d.stuckSensors.join(' و'))}. القراية ثابتة من أكتر من ٣ ساعات والتانيين بيتغيروا، فتخفيض التذبذب والمعدلات مش موثوقة.</div>'}
 
 ${_validityBlock(c)}
 
@@ -345,7 +345,7 @@ ${_validityBlock(c)}
 </div>
 
 <table class="grid">
-  <tr><th>الحساس</th><th>معدل التغير (°/ساعة)</th><th>نسبة العزل</th><th>مُعامل التخفيض DF</th><th>بطء الاستجابة</th><th>الفرق دلوقتي عن الجو</th></tr>
+  <tr><th>الحساس</th><th>معدل التغير (°/ساعة)</th><th>تخفيض التذبذب</th><th>مُعامل التخفيض DF</th><th>بطء الاستجابة</th><th>الفرق دلوقتي عن الجو</th></tr>
   ${SensorKind.values.map(row).join('\n  ')}
 </table>
 

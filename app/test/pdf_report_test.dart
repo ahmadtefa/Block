@@ -173,12 +173,12 @@ void main() {
       // العنوان والأرقام الأساسية
       expect(html, contains('المقارنة بالجو — مين بيعزل أحسن؟'));
       expect(html, contains('معدل التغير (°/ساعة)'));
-      expect(html, contains('نسبة العزل'));
+      expect(html, contains('تخفيض التذبذب'));
       expect(html, contains('بطء الاستجابة'));
       expect(html, contains('نسبة عزل غرفة الفوم'));
       expect(html, contains('نسبة عزل الطوب العادي'));
       expect(html, contains('معدل تغيّر الجو في الساعة'));
-      expect(html, contains('الفوم بيعزل أحسن من الطوب العادي'));
+      expect(html, contains('الفوم بيخفّض تذبذب الجو أكتر من الطوب العادي'));
       // الأرقام نفسها: ٣٥٪ للفوم و٢٠٪ للعادي
       expect(html, contains('35٪'));
       expect(html, contains('20٪'));

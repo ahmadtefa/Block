@@ -336,7 +336,7 @@ class ChartPage extends StatelessWidget {
                 const SizedBox(height: 3),
                 const Text(
                   'القراية ثابتة من أكتر من ٣ ساعات والتانيين بيتغيروا — '
-                  'نسبة العزل والمعدلات مش موثوقة.',
+                  'تخفيض التذبذب والمعدلات مش موثوقة.',
                   style: TextStyle(fontSize: 11.5, height: 1.5),
                 ),
               ],
@@ -485,7 +485,7 @@ class ChartPage extends StatelessWidget {
                   const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
             ),
             Text(
-              'نظريًا: عزل ${res.insulationPercent.round()}٪ · '
+              'نظريًا: تخفيض ${res.insulationPercent.round()}٪ · '
               'f = ${res.decrementFactor.toStringAsFixed(2)} · '
               'إزاحة ${res.timeShiftHours.toStringAsFixed(1)} ساعة · '
               'U = ${res.u.toStringAsFixed(2)}',
@@ -713,7 +713,7 @@ class ChartPage extends StatelessWidget {
             ),
           ),
           Text(
-            valid ? 'نسبة العزل من تغيّر الجو' : 'نسبة العزل — مؤشر مش نهائي',
+            valid ? 'تخفيض تذبذب الجو' : 'تخفيض التذبذب — مؤشر مش نهائي',
             style: TextStyle(fontSize: 11, color: mutedColor(context)),
           ),
           const SizedBox(height: 10),

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:insulation_rig/api.dart';
 import 'package:insulation_rig/compare.dart';
@@ -77,12 +79,49 @@ void main() {
       // نسبة العزل = ١ − معدل الغرفة ÷ معدل الجو
       expect(c.insulationOf(SensorKind.foam), closeTo(35, 1.5));
       expect(c.insulationOf(SensorKind.normal), closeTo(20, 1.5));
-      expect(c.exposureSummary, contains('الفوم بيعزل أحسن من الطوب العادي'));
+      expect(c.exposureSummary,
+          contains('الفوم بيخفّض تذبذب الجو أكتر من الطوب العادي'));
       expect(c.exposureSummary, contains('35٪ مقابل 20٪'));
       // الفرق اللحظي عن الجو من آخر قراية في الفترة
       final last = c.run.last;
       expect(c.instantGapToAmbient(SensorKind.foam),
           closeTo(last.ambient! - last.foam!, 0.001));
+    });
+
+    test('حالة اللقطة: فوم أبرد من الجو بفرق كبير — مفيش حكم «بيعزل أحسن»', () {
+      // ١٦ قراية كل ٥ دقايق = ٧٥ دقيقة (زي مدة تشغيل البورد في اللقطة)
+      const n = 16;
+      final samples = [
+        for (var i = 0; i < n; i++)
+          Sample(
+            rawTime: '2026-12-24 16:0${i % 10}:00',
+            boot: 1,
+            foam: 21.4 +
+                1.1625 * math.sin((i / (n - 1)) * math.pi * 2 - math.pi / 2),
+            normal: 27.6 +
+                0.35 * math.sin((i / (n - 1)) * math.pi * 2 - math.pi / 2),
+            ambient: 26.4 +
+                1.25 * math.sin((i / (n - 1)) * math.pi * 2 - math.pi / 2),
+          ),
+      ];
+      final c = compareSamples(samples, intervalSeconds: 300);
+
+      // الأرقام نفسها زي اللقطة: ٧٪ و٧٢٪
+      expect(c.insulationOf(SensorKind.foam)!.round(), 7);
+      expect(c.insulationOf(SensorKind.normal)!.round(), 72);
+
+      // الفوم أبرد من الجو بـ٥° تقريبًا → يبان فيها تبريد
+      expect(c.meanOffsetOf(SensorKind.foam)!, closeTo(-5.0, 0.2));
+      expect(c.likelyControlled(SensorKind.foam), isTrue);
+      expect(c.likelyControlled(SensorKind.normal), isFalse);
+
+      // المهم: البرنامج ما يقولش إن الطوب العادي بيعزل أحسن
+      expect(c.exposureSummary, isNot(contains('بيعزل أحسن من')));
+      expect(c.exposureSummary, contains('مش بنقول مين بيعزل أحسن'));
+      expect(c.exposureSummary, contains('غرفة الفوم أبرد من الجو'));
+      expect(c.exposureSummary, contains('تبريد أو'));
+      expect(c.verdict, contains('الفوم أبرد'));
+      expect(c.verdict, contains('مش من الحيطة'));
     });
 
     test('الجو ثابت: مفيش قسمة على صفر ونقول «الجو ثابت»', () {
