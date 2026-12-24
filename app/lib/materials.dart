@@ -8,6 +8,17 @@
 
 import 'iso13786.dart';
 
+/// مصدر الرقم: جدول مرجعي، أو محسوب من قياس، أو تقديري، أو غير معروف
+enum ValueBasis { table, measured, estimated, unknown }
+
+/// وصف عربي لمصدر الرقم
+String basisLabel(ValueBasis b) => switch (b) {
+      ValueBasis.table => 'قيمة جدول مرجعي',
+      ValueBasis.measured => 'محسوبة من القياس',
+      ValueBasis.estimated => 'تقديرية',
+      ValueBasis.unknown => 'غير معروفة',
+    };
+
 /// نوع مادة واحدة
 class WallMaterial {
   final String id;
@@ -31,6 +42,12 @@ class WallMaterial {
   /// true = مفيش قيم منشورة موثوقة للمادة دي، فالحساب النظري بيتوقف
   final bool unknown;
 
+  /// مصدر رقم الكثافة
+  final ValueBasis densityBasis;
+
+  /// مصدر رقم λ
+  final ValueBasis lambdaBasis;
+
   const WallMaterial({
     required this.id,
     required this.label,
@@ -40,6 +57,8 @@ class WallMaterial {
     required this.defaultThickness,
     this.note,
     this.unknown = false,
+    this.densityBasis = ValueBasis.table,
+    this.lambdaBasis = ValueBasis.table,
   });
 
   Layer layer({double? thickness}) => Layer(
@@ -68,6 +87,8 @@ const List<WallMaterial> kWallMaterials = [
     density: 600,
     specificHeat: 1000,
     defaultThickness: 0.20,
+    densityBasis: ValueBasis.measured,
+    lambdaBasis: ValueBasis.estimated,
     note: 'الكثافة ٦٠٠ كجم/م³ محسوبة من قياس طوبتك (٦٠×٢٠×٢٠ سم و١٤.٤ كجم). '
         'لكن λ = 0.18 تقديرية من مدى الكثافة دي — مش مقاسة على طوبك. '
         'لو عندك قياس، اكتبه من «متقدم».',
@@ -80,6 +101,8 @@ const List<WallMaterial> kWallMaterials = [
     specificHeat: 1000,
     defaultThickness: 0.20,
     unknown: true,
+    densityBasis: ValueBasis.unknown,
+    lambdaBasis: ValueBasis.unknown,
     note: 'مفيش مصدر منشور بيطابق بلوك سمالوط نفسه (كثافة وλ)، فالقيم '
         'غير معروفة والحساب النظري متوقف. مش بنستخدم قيم بلوك تاني ولا '
         'تقدير إقليمي مكانها. لو معاك ورقة مواصفات من المصنع، اكتب القيم '

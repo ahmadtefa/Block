@@ -513,6 +513,8 @@ class AppShellState extends State<AppShell> {
         experimentRange: _experimentMode ? _selected?.rangeLabel : null,
         theory: _theory,
         wallUnknown: _wallsUnknown,
+        foamMaterial: _walls.foamType,
+        normalMaterial: _walls.normalType,
         stuckSensors: [for (final k in _comparison.stuckSensors) k.label],
       );
       await exportReport(data);

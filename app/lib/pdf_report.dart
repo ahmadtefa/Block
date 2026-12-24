@@ -20,6 +20,7 @@ import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
+import 'materials.dart';
 import 'compare.dart';
 import 'fmt.dart';
 import 'iso13786.dart';
@@ -50,6 +51,12 @@ class ReportData {
   /// خصائص الطوب فيها نوع قيمه غير معروفة
   final bool wallUnknown;
 
+  /// نوع مادة غرفة الفوم (لعرض مصدر كل رقم في التقرير)
+  final WallMaterial? foamMaterial;
+
+  /// نوع مادة غرفة الطوب العادي
+  final WallMaterial? normalMaterial;
+
   const ReportData({
     required this.appName,
     required this.exportTime,
@@ -66,6 +73,8 @@ class ReportData {
     this.stuckSensors = const [],
     this.theory,
     this.wallUnknown = false,
+    this.foamMaterial,
+    this.normalMaterial,
   });
 }
 
@@ -202,6 +211,7 @@ String _summaryPage(ReportData d) {
 </div>
 
 <div class="note">النتيجة المكتوبة في أول صفحة، والمقارنة بالجو في الصفحة اللي قبلها.</div>
+${_materialBasisTable(d)}
 ''';
 }
 
@@ -236,8 +246,32 @@ String _theoryBlock(ReportData d) {
   ${row('غرفة الطوب العادي', t.normalOwn, t.normalThickness, d.comparison.insulationOf(SensorKind.normal))}
 </table>
 <div class="note">${_esc(t.sameThicknessNote)}</div>
-<div class="note">قيم المواد قيم مرجعية (ISO 10456 / ISO 13786) مش مقاسة على الحيطة — الطريقة: مصفوفة الانتقال الدورية ISO 13786:2017 (14، 17، 18، 24، 25، 26).</div>
+<div class="note">الأرقام «التقديرية» مش مقاسة على الحيطة — ومصدر كل رقم مذكور في صفحة «ملخص الفترة». الطريقة: ISO 13786:2017.</div>
 ''';
+}
+
+/// مصدر أرقام المواد: محسوبة من القياس / تقديرية / غير معروفة / جدول
+String _materialBasisTable(ReportData d) {
+  final f = d.foamMaterial;
+  final n = d.normalMaterial;
+  String line(String room, WallMaterial? m) {
+    if (m == null) return '';
+    String cell(double v, ValueBasis b, String unit) {
+      if (b == ValueBasis.unknown) return 'غير معروفة';
+      final num = v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+      return '${basisLabel(b)} (<span dir="ltr">$num $unit</span>)';
+    }
+
+    return '<div class="note">$room — ${_esc(m.label)}: '
+        'الكثافة ${cell(m.density, m.densityBasis, 'كجم/م³')}، '
+        'و λ ${cell(m.lambda, m.lambdaBasis, 'W/m·K')}.</div>';
+  }
+
+  final lines = [line('غرفة الفوم', f), line('غرفة الطوب العادي', n)]
+      .where((r) => r.isNotEmpty)
+      .join('\n');
+  if (lines.isEmpty) return '';
+  return '<h2>مصدر أرقام المواد</h2>\n$lines';
 }
 
 /// شروط صلاحية القياس — نفس منطق الشاشة
@@ -316,7 +350,13 @@ ${_validityBlock(c)}
 </table>
 
 ${_theoryBlock(d)}
+''';
+}
 
+/// صفحة درجات-ساعة وشرح المعادلات (منفصلة عشان ما تتقطعش في آخر صفحة المقارنة)
+String _degreePage(ReportData d) {
+  final c = d.comparison;
+  return '''
 <h2>درجات-ساعة فوق ٢٦°</h2>
 <table class="grid">
   <tr><th>الحساس</th><th>درجات-ساعة</th><th>معدل التغير (°/ساعة)</th></tr>
@@ -387,6 +427,7 @@ String buildReportHtml(ReportData d) {
         '<h2>النتيجة</h2><div class="verdict">${_esc(d.comparison.verdict)}</div>',
     // التفاصيل بعد كده: المقارنة بالجو، وبعدها جداول الفترة
     _comparisonPage(d),
+    _degreePage(d),
     _summaryPage(d),
   ];
 

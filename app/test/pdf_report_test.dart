@@ -3,6 +3,8 @@ import 'package:insulation_rig/api.dart';
 import 'package:insulation_rig/compare.dart';
 import 'package:insulation_rig/fmt.dart';
 import 'package:insulation_rig/pdf_report.dart';
+import 'package:insulation_rig/iso13786.dart';
+import 'package:insulation_rig/prefs.dart';
 
 import 'fixtures.dart';
 
@@ -33,6 +35,52 @@ ReportData data({int count = 288, List<Sample>? samples}) {
 
 void main() {
   group('تقرير PDF (HTML)', () {
+    test('مصدر أرقام المواد مذكور لكل مادة (محسوبة/تقديرية/جدول)', () {
+      const walls = WallConfig(foamMaterial: 'samalout_white');
+      final list = dummyHistory(count: 60).samples;
+      final html = buildReportHtml(ReportData(
+        appName: kPdfAppName,
+        exportTime: DateTime(2026, 12, 24, 10, 0),
+        deviceUrl: 'http://192.168.4.1',
+        firmware: '1.1',
+        intervalSeconds: 300,
+        rangeHours: 24,
+        samples: list,
+        comparison: compareSamples(list, intervalSeconds: 300),
+        clockLabel: 'وقت من النت',
+        theory: compareWalls(foam: walls.foam, normal: walls.normal),
+        foamMaterial: walls.foamType,
+        normalMaterial: walls.normalType,
+      ));
+      expect(html, contains('مصدر أرقام المواد'));
+      expect(html, contains('محسوبة من القياس (<span dir="ltr">600 كجم/م³</span>)'));
+      expect(html, contains('تقديرية (<span dir="ltr">0.18 W/m·K</span>)'));
+      expect(html, contains('قيمة جدول مرجعي (<span dir="ltr">1700 كجم/م³</span>)'));
+      expect(html, contains('غرفة الفوم — بلوك رغوي'));
+    });
+
+    test('المادة اللي قيمها غير معروفة بتتكتب «غير معروفة» في التقرير', () {
+      const walls = WallConfig(foamMaterial: 'samalout_published');
+      final list = dummyHistory(count: 60).samples;
+      final html = buildReportHtml(ReportData(
+        appName: kPdfAppName,
+        exportTime: DateTime(2026, 12, 24, 10, 0),
+        deviceUrl: 'http://192.168.4.1',
+        firmware: '1.1',
+        intervalSeconds: 300,
+        rangeHours: 24,
+        samples: list,
+        comparison: compareSamples(list, intervalSeconds: 300),
+        clockLabel: 'وقت من النت',
+        wallUnknown: true,
+        foamMaterial: walls.foamType,
+        normalMaterial: walls.normalType,
+      ));
+      expect(html, contains('المتوقع نظريًا (ISO 13786)'));
+      expect(html, contains('غير معروف'));
+      expect(html, contains('بلوك سمالوط'));
+    });
+
     test('فيه كل أقسام التقرير المطلوبة', () {
       final html = buildReportHtml(data());
       expect(html, contains('قياس عزل الطوب'));
