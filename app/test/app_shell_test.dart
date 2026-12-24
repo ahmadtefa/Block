@@ -77,7 +77,7 @@ void main() {
 
     // قسم المقارنة أول حاجة في الصفحة (قبل الرسم)
     expect(find.text('مين بيعزل أحسن؟'), findsOneWidget);
-    expect(find.textContaining('الفوم بيخفّض تذبذب الجو أكتر من الطوب العادي'),
+    expect(find.textContaining('الفوم أبعد عن الجو وأبطأ تغيّر'),
         findsOneWidget);
     expect(find.textContaining('تخفيض تذبذب'), findsWidgets);
     expect(find.text('تخفيض تذبذب الجو'), findsNWidgets(2));

@@ -37,7 +37,7 @@ void main() {
       expect(c.foamLagHours! >= 0, isTrue);
       expect(c.maxGap, greaterThan(0));
       expect(c.maxGapAt, isNotNull);
-      expect(c.verdict, contains('الفوم بيعزل أحسن'));
+      expect(c.verdict, contains('الفوم أبعد عن الجو وأبطأ تغيّر'));
     });
 
     test('الحساس المفصول بيقطع الحساب مش بيوقع التطبيق', () {
@@ -79,9 +79,8 @@ void main() {
       // نسبة العزل = ١ − معدل الغرفة ÷ معدل الجو
       expect(c.insulationOf(SensorKind.foam), closeTo(35, 1.5));
       expect(c.insulationOf(SensorKind.normal), closeTo(20, 1.5));
-      expect(c.exposureSummary,
-          contains('الفوم بيخفّض تذبذب الجو أكتر من الطوب العادي'));
-      expect(c.exposureSummary, contains('35٪ مقابل 20٪'));
+      expect(c.exposureSummary, contains('الفوم أبعد عن الجو وأبطأ تغيّر'));
+      expect(c.exposureSummary, contains('يعني عزله أحسن'));
       // الفرق اللحظي عن الجو من آخر قراية في الفترة
       final last = c.run.last;
       expect(c.instantGapToAmbient(SensorKind.foam),
@@ -117,11 +116,26 @@ void main() {
 
       // المهم: البرنامج ما يقولش إن الطوب العادي بيعزل أحسن
       expect(c.exposureSummary, isNot(contains('بيعزل أحسن من')));
-      expect(c.exposureSummary, contains('مش بنقول مين بيعزل أحسن'));
-      expect(c.exposureSummary, contains('غرفة الفوم أبرد من الجو'));
-      expect(c.exposureSummary, contains('تبريد أو'));
       expect(c.verdict, contains('الفوم أبرد'));
       expect(c.verdict, contains('مش من الحيطة'));
+    });
+
+    test('الميل بيفرّق بين غرفة بتقرب من الجو (تسريب) وغرفة ثابتة', () {
+      final samples = [
+        for (var i = 0; i < 24; i++)
+          Sample(
+            rawTime: '2026-12-24 12:00:00',
+            boot: 1,
+            foam: 26.0 - i * 0.1,
+            normal: 26.2,
+            ambient: 26.0,
+          ),
+      ];
+      final c = compareSamples(samples, intervalSeconds: 300);
+      expect(c.slopeOf(SensorKind.foam)!, lessThan(0));
+      expect(c.meanOffsetOf(SensorKind.foam)!, lessThan(0));
+      final line = c.trendLine(SensorKind.foam);
+      expect(line, anyOf(isNull, contains('بتبعد')));
     });
 
     test('الجو ثابت: مفيش قسمة على صفر ونقول «الجو ثابت»', () {

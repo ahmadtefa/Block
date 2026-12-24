@@ -22,6 +22,9 @@ const double kAmbientRateStable = 0.05;
 /// أقل عدد قرايات يُحسب عليه معدل ونسبة عزل
 const int kMinSamplesForRate = 3;
 
+/// أقل ميل (°/ساعة) يستاهل نذكر إن الحرارة بتقرب أو بتبعد عن الجو
+const double kTrendMin = 0.3;
+
 /// فرق متوسط (بالدرجة) بين الغرفة والجو يعتبر الغرفة «متحكم في حرارتها»
 /// (تكييف أو تدفئة) — ساعتها مقارنة التذبذب بتقيس التكييف مش الحيطة
 const double kControlOffset = 3.0;
@@ -222,6 +225,35 @@ class RigComparison {
     return range / hours;
   }
 
+  /// ميل الاتجاه (°/ساعة): انحدار خط الانحدار على القرايات.
+  /// سالب = الغرفة بتبرد، موجب = بتسخن. ده «التغير» بالاتجاه،
+  /// غير [rateOf] اللي بيقيس سعة التذبذب.
+  double? slopeOf(SensorKind k) {
+    if (run.length < 3) return null;
+    var n = 0;
+    var sx = 0.0, sy = 0.0;
+    final xs = <double>[], ys = <double>[];
+    for (var i = 0; i < run.length; i++) {
+      final v = run[i].valueOf(k);
+      if (v == null) continue;
+      final x = i * intervalSeconds / 3600.0;
+      xs.add(x);
+      ys.add(v);
+      sx += x;
+      sy += v;
+      n++;
+    }
+    if (n < 3) return null;
+    final mx = sx / n, my = sy / n;
+    var num = 0.0, den = 0.0;
+    for (var i = 0; i < n; i++) {
+      num += (xs[i] - mx) * (ys[i] - my);
+      den += (xs[i] - mx) * (xs[i] - mx);
+    }
+    if (den == 0) return null;
+    return num / den;
+  }
+
   /// معدل تغيّر الجو بره (°/ساعة)
   double? get ambientRate => rateOf(SensorKind.ambient);
 
@@ -264,6 +296,19 @@ class RigComparison {
   String _roomName(SensorKind k) =>
       k == SensorKind.foam ? 'غرفة الفوم' : 'غرفة الطوب العادي';
 
+  /// ميل الاتجاه: بتبعد عن الجو ولا بتقرب منه (تسريب)
+  String? trendLine(SensorKind k) {
+    final sl = slopeOf(k);
+    final off = meanOffsetOf(k);
+    if (sl == null || off == null) return null;
+    if (sl.abs() < kTrendMin) return null;
+    final towardAmbient = (off > 0 && sl < 0) || (off < 0 && sl > 0);
+    final amt = sl.abs().toStringAsFixed(2);
+    return towardAmbient
+        ? '${_roomName(k)} حرارتها بتقرب من الجو بـ$amt°/ساعة (تسريب)'
+        : '${_roomName(k)} حرارتها بتبعد عن الجو بـ$amt°/ساعة';
+  }
+
   /// «غرفة الفوم أبرد من الجو بـ٥.٠°»
   String? offsetLine(SensorKind k) {
     final o = meanOffsetOf(k);
@@ -282,8 +327,8 @@ class RigComparison {
     return amb - v;
   }
 
-  /// سطر واحد: مين أبعد عن الجو ومين بيخفّض التذبذب أكتر.
-  /// مفيش حكم «بيعزل أحسن» لو غرفة بعيدة عن الجو بفرق كبير (تبريد/تدفئة).
+  /// سطر واحد فوق كارت المقارنة: رسالة قصيرة لو البيانات مش كفاية،
+  /// وإلا نفس حكم [verdict] (الأبطأ تغيّرًا والأبعد عن الجو = عزل أحسن).
   String get exposureSummary {
     if (!hasData) return 'لسه مفيش قرايات كفاية للمقارنة.';
     if (run.length < kMinSamplesForRate) {
@@ -293,32 +338,11 @@ class RigComparison {
     if (ambientRateSteady) {
       return 'الجو ثابت في الفترة دي — مفيش تغيّر نقيس بيه تخفيض التذبذب.';
     }
-    final f = insulationOf(SensorKind.foam);
-    final n = insulationOf(SensorKind.normal);
-    if (f == null || n == null) {
+    if (insulationOf(SensorKind.foam) == null ||
+        insulationOf(SensorKind.normal) == null) {
       return 'فيه قرايات ناقصة — الأرقام مش مكتملة.';
     }
-
-    final parts = [
-      offsetLine(SensorKind.foam),
-      offsetLine(SensorKind.normal),
-    ].whereType<String>().join('، ');
-
-    final controlled = controlledRooms;
-    if (controlled.isNotEmpty) {
-      final names = controlled.map(_roomName).join(' و');
-      return '$parts. $names بعيدة عن الجو بفرق كبير — لو فيها تبريد أو '
-          'تدفئة شغال، الرقم ده بيقيس التكييف مش الحيطة، فمش بنقول مين '
-          'بيعزل أحسن. قارن تاني والتكييف مقفول.';
-    }
-
-    final foamBetter = f >= n;
-    final better = foamBetter ? 'الفوم' : 'الطوب العادي';
-    final worse = foamBetter ? 'الطوب العادي' : 'الفوم';
-    final hi = foamBetter ? f : n;
-    final lo = foamBetter ? n : f;
-    return '$parts. $better بيخفّض تذبذب الجو أكتر من $worse — '
-        '${hi.round()}٪ مقابل ${lo.round()}٪.';
+    return verdict;
   }
 
   /// درجات-ساعة فوق ٢٦°: مجموع (الحرارة − ٢٦) × عدد الساعات،
@@ -474,7 +498,12 @@ class RigComparison {
     return sampleTimeLabel(run[i]);
   }
 
-  /// الجملة الواحدة اللي بتلخّص النتيجة
+  /// الجملة الواحدة اللي بتلخّص النتيجة.
+  ///
+  /// القاعدة: الغرفة اللي تغيّرها أبطأ، واللي حرارتها أبعد عن الجو، عزلُها أحسن.
+  /// لو المؤشرين اختلفوا، البُعد عن الجو هو اللي بيحكم: حيطة ساكنة مش ممكن
+  /// تبعّد الغرفة عن الجو وتتذبذب أسرع منه في نفس الوقت — التذبذب الزيادة
+  /// جاي من تبريد/تدفئة شغالة، فبيتقال صريح كسبب.
   String get verdict {
     if (!hasData) {
       if (sampleCount == 0) {
@@ -487,28 +516,49 @@ class RigComparison {
       return 'فيه قرايات ناقصة (حساس مفصول) — النتيجة مش مكتملة.';
     }
 
-    final diff = (n - f).abs().toStringAsFixed(1);
-    final better = f <= n ? 'الفوم' : 'الطوب العادي';
-    final worse = f <= n ? 'الطوب العادي' : 'الفوم';
+    final foamOff = meanOffsetOf(SensorKind.foam);
+    final normalOff = meanOffsetOf(SensorKind.normal);
+    final foamRate = rateOf(SensorKind.foam);
+    final normalRate = rateOf(SensorKind.normal);
 
-    final lagF = foamLagHours;
-    final lagN = normalLagHours;
-    String lagText = '';
-    if (lagF != null && lagN != null) {
-      lagText = ' وذروة الفوم بتتأخر ${formatHours(lagF)} عن ذروة الجو، '
-          'مقابل ${formatHours(lagN)} للطوب العادي';
-    } else if (lagF != null) {
-      lagText = ' وذروة الفوم بتتأخر ${formatHours(lagF)} عن ذروة الجو';
+    if (foamOff == null ||
+        normalOff == null ||
+        foamRate == null ||
+        normalRate == null) {
+      final diff = (n - f).abs().toStringAsFixed(1);
+      final better = f <= n ? 'الفوم' : 'الطوب العادي';
+      final worse = f <= n ? 'الطوب العادي' : 'الفوم';
+      return '$better أبرد من $worse بـ$diff درجة في أعلى حرارة — '
+          'يعني $better بيعزل أحسن في الفترة اللي اتقاست.';
     }
 
-    final controlled = controlledRooms;
-    final controlNote = controlled.isEmpty
-        ? ''
-        : ' بس ${controlled.map(_roomName).join(' و')} بعيدة عن الجو بفرق كبير '
-            '— لو فيها تكييف أو تدفئة، الفرق ده مش من الحيطة.';
+    final distText = '${_roomName(SensorKind.foam)} '
+        '${foamOff <= 0 ? 'أبرد' : 'أسخن'} من الجو بـ'
+        '${foamOff.abs().toStringAsFixed(1)}°، و'
+        '${_roomName(SensorKind.normal)} '
+        '${normalOff <= 0 ? 'أبرد' : 'أسخن'} من الجو بـ'
+        '${normalOff.abs().toStringAsFixed(1)}°';
+    final rateText = 'معدل التغيّر: الفوم ${foamRate.toStringAsFixed(2)}°/ساعة '
+        'مقابل ${normalRate.toStringAsFixed(2)}°/ساعة للطوب العادي';
 
-    return '$better أبرد من $worse بـ $diff درجة في أعلى حرارة$lagText — '
-        'يعني $better بيعزل أحسن في الفترة اللي اتقاست.$controlNote';
+    final foamFarther = foamOff.abs() >= normalOff.abs();
+    final foamSlower = foamRate <= normalRate;
+    final farther = foamFarther ? 'الفوم' : 'الطوب العادي';
+    final faster = foamSlower ? 'الطوب العادي' : 'الفوم';
+
+    final trend =
+        trendLine(foamFarther ? SensorKind.foam : SensorKind.normal);
+    final trendText = trend == null ? '' : ' $trend.';
+
+    if (foamFarther == foamSlower) {
+      return '$distText. $rateText. $farther أبعد عن الجو وأبطأ تغيّر — '
+          'يعني عزله أحسن.$trendText';
+    }
+
+    return '$distText. $rateText. الحكم: $farther عزله أحسن — لأنه ماسك '
+        'حرارته بعيد عن الجو. التغيّر الأسرع في $faster جاي من تبريد أو '
+        'تدفئة شغالة جوه الغرفة، مش من الحيطة: حيطة ساكنة مش ممكن تبعّد '
+        'الغرفة عن الجو وتتذبذب أسرع منه في نفس الوقت.$trendText';
   }
 
   /// تفاصيل قصيرة تحت الجملة
@@ -525,6 +575,10 @@ class RigComparison {
     if (maxGap != null) {
       parts.add('أكبر فرق بين الغرفتين: ${maxGap!.toStringAsFixed(1)}°'
           '${maxGapAt == null ? '' : ' ($maxGapAt)'}');
+    }
+    for (final k in [SensorKind.foam, SensorKind.normal]) {
+      final t = trendLine(k);
+      if (t != null) parts.add(t);
     }
     if (instantDelta != null) {
       final d = instantDelta!;
