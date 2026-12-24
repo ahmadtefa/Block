@@ -251,14 +251,124 @@ const Layer kNormalBrickLayer = Layer(
   specificHeat: 840,
 );
 
+/// حيطة نوع واحد بسمك مختلف (للمقارنة على نفس السمك)
+List<Layer> wallWithThickness(Layer brick, double thickness) => [
+      Layer(
+        name: brick.name,
+        thickness: thickness,
+        lambda: brick.lambda,
+        density: brick.density,
+        specificHeat: brick.specificHeat,
+      ),
+      kPlasterLayer,
+    ];
+
+/// المحارة الأسمنتية (طبقة واحدة بره) — قيمة مرجعية
+const Layer kPlasterLayer = Layer(
+  name: 'محارة أسمنتية (بره)',
+  thickness: 0.02,
+  lambda: 0.72,
+  density: 1800,
+  specificHeat: 840,
+);
+
 /// الحيطة الافتراضية: طوب + مونة/محارة من بره (تقديري)
 List<Layer> defaultWallFor({required bool foam}) => [
       if (foam) kFoamBrickLayer else kNormalBrickLayer,
-      const Layer(
-        name: 'محارة أسمنتية (بره)',
-        thickness: 0.02,
-        lambda: 0.72,
-        density: 1800,
-        specificHeat: 840,
-      ),
+      kPlasterLayer,
     ];
+
+/// مقارنة النوعين: بسمك كل واحد، وبسمك واحد للاتنين
+class WallPairComparison {
+  final Iso13786Result foamOwn;
+  final Iso13786Result normalOwn;
+  final double foamThickness;
+  final double normalThickness;
+
+  /// نفس السمك للاتنين (أصغر سمك من الاتنين)
+  final double sharedThickness;
+  final Iso13786Result foamShared;
+  final Iso13786Result normalShared;
+
+  /// مقارنة على نفس السمك (٢٠ و٢٥ سم للاتنين)
+  final List<SameThicknessRow> sameThickness;
+
+  const WallPairComparison({
+    required this.foamOwn,
+    required this.normalOwn,
+    required this.foamThickness,
+    required this.normalThickness,
+    required this.sharedThickness,
+    required this.foamShared,
+    required this.normalShared,
+    this.sameThickness = const [],
+  });
+
+  /// مين بيعزل أحسن ثابتًا (U أقل) بنفس السمك
+  String get staticWinner =>
+      foamShared.u < normalShared.u ? 'الفوم' : 'الطوب العادي';
+
+  /// مين بيكتم (f أقل) بنفس السمك
+  String get dampingWinner =>
+      foamShared.decrementFactor < normalShared.decrementFactor
+          ? 'الفوم'
+          : 'الطوب العادي';
+
+  /// سطر يوضّح إن الفرق في التخميد جاي من الكتلة والسمك
+  String get sameThicknessNote {
+    final df = (foamShared.decrementFactor - normalShared.decrementFactor).abs();
+    return 'بنفس السمك (${(sharedThickness * 100).round()} سم): '
+        'العزل الثابت لصالح $staticWinner، والتخميد لصالح $dampingWinner '
+        '(فرق f = ${df.toStringAsFixed(2)}). الفرق في التخميد جاي من الكتلة '
+        'والسمك: الطوب العادي أتقل بكتير في نفس السمك.';
+  }
+}
+
+/// سطر مقارنة على سمك واحد: النوعين بنفس السمك
+class SameThicknessRow {
+  final double thickness;
+  final Iso13786Result foam;
+  final Iso13786Result normal;
+
+  const SameThicknessRow(this.thickness, this.foam, this.normal);
+
+  String get winnerStatic => foam.u < normal.u ? 'الفوم' : 'الطوب العادي';
+  String get winnerDamping =>
+      foam.decrementFactor < normal.decrementFactor ? 'الفوم' : 'الطوب العادي';
+
+  String get label => '${(thickness * 100).round()} سم للاتنين';
+}
+
+/// مقارنة على سمك ٢٠ و٢٥ سم للاتنين — عشان يبان الفرق بين المادتين
+List<SameThicknessRow> sameThicknessRows({
+  required Layer foam,
+  required Layer normal,
+  List<double> thicknesses = const [0.20, 0.25],
+}) =>
+    [
+      for (final t in thicknesses)
+        SameThicknessRow(
+          t,
+          Iso13786(wallWithThickness(foam, t)).compute(),
+          Iso13786(wallWithThickness(normal, t)).compute(),
+        ),
+    ];
+
+/// حساب المقارنة: سمك كل نوع زي ما هو + سمك واحد للاتنين
+WallPairComparison compareWalls({
+  required Layer foam,
+  required Layer normal,
+}) {
+  final shared =
+      foam.thickness <= normal.thickness ? foam.thickness : normal.thickness;
+  return WallPairComparison(
+    foamOwn: Iso13786([foam, kPlasterLayer]).compute(),
+    normalOwn: Iso13786([normal, kPlasterLayer]).compute(),
+    foamThickness: foam.thickness,
+    normalThickness: normal.thickness,
+    sharedThickness: shared,
+    foamShared: Iso13786(wallWithThickness(foam, shared)).compute(),
+    normalShared: Iso13786(wallWithThickness(normal, shared)).compute(),
+    sameThickness: sameThicknessRows(foam: foam, normal: normal),
+  );
+}

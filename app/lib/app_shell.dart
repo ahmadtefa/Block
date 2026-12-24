@@ -27,6 +27,7 @@ import 'compare.dart';
 import 'experiment.dart';
 import 'experiments_page.dart';
 import 'pdf_report.dart';
+import 'iso13786.dart';
 import 'prefs.dart';
 import 'readings_page.dart';
 import 'settings_page.dart';
@@ -88,6 +89,7 @@ class AppShellState extends State<AppShell> {
   Experiment? _selected;
   bool _experimentMode = false; // التحليل على التجربة بدل آخر فترة
   UiPrefsStore? _prefs;
+  WallConfig _walls = const WallConfig();
   bool _storeReady = false;
   String? _storeError;
   bool _comparing = false;
@@ -137,6 +139,7 @@ class AppShellState extends State<AppShell> {
       _storeReady = true;
       _prefs = prefs;
       _rangeHours = saved.rangeHours;
+      _walls = saved.walls;
       _experimentMode = saved.experimentMode;
       _selected = _experimentMode
           ? (store.openOne ?? (list.isEmpty ? null : list.first))
@@ -238,6 +241,16 @@ class AppShellState extends State<AppShell> {
     }
   }
 
+  /// تعديل خصائص الطوب من الإعدادات
+  Future<void> _setWalls(WallConfig w) async {
+    setState(() => _walls = w);
+    await _prefs?.save(UiPrefs(
+      rangeHours: _rangeHours,
+      experimentMode: _experimentMode,
+      walls: _walls,
+    ));
+  }
+
   /// «جرّب تاني» من كرت خطأ السجل
   Future<void> _retryHistory() async {
     setState(() => _historyError = null);
@@ -305,6 +318,10 @@ class AppShellState extends State<AppShell> {
     return experimentSamples(_allSamples, e);
   }
 
+  /// القيمة النظرية للحيطين (ISO 13786) بقيم المواد المرجعية
+  WallPairComparison get _theory =>
+      compareWalls(foam: _walls.foam, normal: _walls.normal);
+
   /// اختيار الفترة من صفحة الرسم أو الإعدادات.
   /// null = «التجربة»، ٦/١٢/٢٤ = آخر فترة بالساعات.
   /// الاختيار بيتحفظ على الجهاز.
@@ -325,6 +342,7 @@ class AppShellState extends State<AppShell> {
     await _prefs?.save(UiPrefs(
       rangeHours: _rangeHours,
       experimentMode: _experimentMode,
+      walls: _walls,
     ));
   }
 
@@ -489,6 +507,7 @@ class AppShellState extends State<AppShell> {
             _reading?.clock == 'NTP' ? 'وقت من النت' : 'عدّاد تشغيل (مفيش نت)',
         experimentName: _experimentMode ? _selected?.name : null,
         experimentRange: _experimentMode ? _selected?.rangeLabel : null,
+        theory: _theory,
         stuckSensors: [for (final k in _comparison.stuckSensors) k.label],
       );
       await exportReport(data);
@@ -563,6 +582,7 @@ class AppShellState extends State<AppShell> {
                 experimentMode: _experimentMode,
                 hasExperiments: _experiments.isNotEmpty,
                 onRangeMode: _setRangeMode,
+                theory: _theory,
                 stuckSensors: _comparison.stuckSensors,
                 deviceAnswers: _reading != null,
                 historyError: _historyError,
@@ -606,6 +626,8 @@ class AppShellState extends State<AppShell> {
                 onPollChanged: _setPollSeconds,
                 rangeHours: _rangeHours,
                 onRangeChanged: (v) => _setRangeMode(v),
+                walls: _walls,
+                onWallsChanged: _setWalls,
                 intervalSeconds: _interval,
                 clockLabel: clock,
                 boot: r?.boot ?? 0,

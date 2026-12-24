@@ -22,6 +22,7 @@ import 'package:share_plus/share_plus.dart';
 import 'api.dart';
 import 'compare.dart';
 import 'fmt.dart';
+import 'iso13786.dart';
 
 /// كل اللي التقرير محتاجه — بيتجمع من الشاشة وقت الضغط على التصدير
 class ReportData {
@@ -43,6 +44,9 @@ class ReportData {
   /// حساسات واقفة وقت التصدير
   final List<String> stuckSensors;
 
+  /// القيمة النظرية (ISO 13786)
+  final WallPairComparison? theory;
+
   const ReportData({
     required this.appName,
     required this.exportTime,
@@ -57,6 +61,7 @@ class ReportData {
     this.experimentName,
     this.experimentRange,
     this.stuckSensors = const [],
+    this.theory,
   });
 }
 
@@ -197,6 +202,33 @@ String _summaryPage(ReportData d) {
 }
 
 /// صفحة المقارنة بالجو: معدل التغير ونسبة العزل وبطء الاستجابة لكل نوع طوب
+/// المتوقع نظريًا (ISO 13786) + المقارنة على نفس السمك
+String _theoryBlock(ReportData d) {
+  final t = d.theory;
+  if (t == null) return '';
+  String row(String label, Iso13786Result r, double thickness, double? measured) {
+    final diff = measured == null ? null : measured - r.insulationPercent;
+    return '<tr><td class="name">$label (${(thickness * 100).round()} سم)</td>'
+        '<td>${r.decrementFactor.toStringAsFixed(2)}</td>'
+        '<td>${r.timeShiftHours.toStringAsFixed(1)} ساعة</td>'
+        '<td>${r.insulationPercent.round()}٪</td>'
+        '<td>${r.u.toStringAsFixed(2)}</td>'
+        '<td>${measured == null ? '—' : '${measured.round()}٪'}'
+        '${diff == null ? '' : ' (${diff >= 0 ? '+' : '−'}${diff.abs().round()})'}</td></tr>';
+  }
+
+  return '''
+<h2>المتوقع نظريًا (ISO 13786)</h2>
+<table class="grid">
+  <tr><th>الحيطة</th><th>f</th><th>إزاحة الزمن</th><th>عزل متوقع</th><th>U (W/m²K)</th><th>المقاس (الفرق)</th></tr>
+  ${row('غرفة الفوم', t.foamOwn, t.foamThickness, d.comparison.insulationOf(SensorKind.foam))}
+  ${row('غرفة الطوب العادي', t.normalOwn, t.normalThickness, d.comparison.insulationOf(SensorKind.normal))}
+</table>
+<div class="note">${_esc(t.sameThicknessNote)}</div>
+<div class="note">قيم المواد قيم مرجعية (ISO 10456 / ISO 13786) مش مقاسة على الحيطة — الطريقة: مصفوفة الانتقال الدورية ISO 13786:2017 (14، 17، 18، 24، 25، 26).</div>
+''';
+}
+
 /// شروط صلاحية القياس — نفس منطق الشاشة
 String _validityBlock(RigComparison c) {
   final v = c.validity;
@@ -271,6 +303,8 @@ ${_validityBlock(c)}
   <tr><th>الحساس</th><th>معدل التغير (°/ساعة)</th><th>نسبة العزل</th><th>مُعامل التخفيض DF</th><th>بطء الاستجابة</th><th>الفرق دلوقتي عن الجو</th></tr>
   ${SensorKind.values.map(row).join('\n  ')}
 </table>
+
+${_theoryBlock(d)}
 
 <h2>درجات-ساعة فوق ٢٦°</h2>
 <table class="grid">

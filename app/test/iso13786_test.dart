@@ -94,6 +94,18 @@ void main() {
       expect(back.specificHeat, l.specificHeat);
     });
 
+    test('المقارنة على نفس السمك: الفوم بيكسب في U والعادي في التخميد', () {
+      final c = compareWalls(foam: kFoamBrickLayer, normal: kNormalBrickLayer);
+      expect(c.sharedThickness, 0.20);
+      expect(c.staticWinner, 'الفوم');
+      expect(c.foamShared.u, lessThan(c.normalShared.u));
+      expect(c.dampingWinner, 'الطوب العادي');
+      expect(c.normalShared.decrementFactor,
+          lessThan(c.foamShared.decrementFactor));
+      expect(c.sameThicknessNote, contains('بنفس السمك'));
+      expect(c.sameThicknessNote, contains('الكتلة'));
+    });
+
     test('الحيطة الافتراضية لكل نوع فيها طبقة الطوب + محارة', () {
       expect(defaultWallFor(foam: true).first.name, contains('رغوي'));
       expect(defaultWallFor(foam: false).first.name, contains('عادي'));

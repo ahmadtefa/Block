@@ -14,6 +14,7 @@ import 'chart.dart';
 import 'compare.dart';
 import 'experiment.dart';
 import 'fmt.dart';
+import 'iso13786.dart';
 import 'prefs.dart';
 import 'theme.dart';
 
@@ -34,6 +35,9 @@ class ChartPage extends StatelessWidget {
 
   /// «جرّب تاني»
   final VoidCallback? onRetryHistory;
+
+  /// القيمة النظرية (ISO 13786) — اختيارية
+  final WallPairComparison? theory;
 
   /// التجربة اللي التحليل بيتحسب عليها (null = آخر فترة)
   final Experiment? experiment;
@@ -61,6 +65,7 @@ class ChartPage extends StatelessWidget {
     this.historyOkAt,
     this.historySkipped = 0,
     this.onRetryHistory,
+    this.theory,
     this.experiment,
     this.experimentMode = false,
     this.hasExperiments = false,
@@ -170,6 +175,10 @@ class ChartPage extends StatelessWidget {
             const SizedBox(height: 12),
           ],
           _exposureSection(context),
+          if (theory != null) ...[
+            const SizedBox(height: 12),
+            _theoryCard(context, theory!),
+          ],
           const SizedBox(height: 12),
           chart,
           const SizedBox(height: 12),
@@ -409,6 +418,85 @@ class ChartPage extends StatelessWidget {
           for (final h in kRangeChoices)
             chip('$h ساعة', h, !experimentMode && rangeHours == h, true),
           chip('التجربة', null, experimentMode, hasExperiments),
+        ],
+      ),
+    );
+  }
+
+  // ---------- المتوقع نظريًا (ISO 13786) ----------
+
+  Widget _theoryCard(BuildContext context, WallPairComparison t) {
+    final muted = mutedColor(context);
+    Widget row(String label, SensorKind k, Iso13786Result res, double thickness) {
+      final measured = comparison.insulationOf(k);
+      final diff =
+          measured == null ? null : measured - res.insulationPercent;
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '$label — ${(thickness * 100).round()} سم',
+              style:
+                  const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+            ),
+            Text(
+              'نظريًا: عزل ${res.insulationPercent.round()}٪ · '
+              'f = ${res.decrementFactor.toStringAsFixed(2)} · '
+              'إزاحة ${res.timeShiftHours.toStringAsFixed(1)} ساعة · '
+              'U = ${res.u.toStringAsFixed(2)}',
+              style: TextStyle(fontSize: 11.5, height: 1.4, color: muted),
+            ),
+            Text(
+              diff == null
+                  ? 'المقاس: مش متاح'
+                  : 'المقاس: ${measured!.round()}٪ — الفرق '
+                      '${diff.abs().round()} نقطة '
+                      '${diff >= 0 ? 'أعلى' : 'أقل'} من النظري',
+              style: TextStyle(fontSize: 11.5, height: 1.4, color: muted),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: cardColor(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: lineColor(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.functions,
+                  size: 18, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'المتوقع نظريًا (ISO 13786)',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'قيم مواد مرجعية مش مقاسة على حيطتك — تعدّلها من الإعدادات.',
+            style: TextStyle(fontSize: 10.5, color: muted),
+          ),
+          row('غرفة الفوم', SensorKind.foam, t.foamOwn, t.foamThickness),
+          row('غرفة الطوب العادي', SensorKind.normal, t.normalOwn,
+              t.normalThickness),
+          const SizedBox(height: 8),
+          Text(
+            t.sameThicknessNote,
+            style: TextStyle(fontSize: 11, height: 1.45, color: muted),
+          ),
         ],
       ),
     );

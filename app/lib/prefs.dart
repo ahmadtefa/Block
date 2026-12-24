@@ -8,8 +8,47 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'iso13786.dart';
+
 /// الاختيارات المسموحة للفترة (بالساعات)
 const List<int> kRangeChoices = [6, 12, 24];
+
+/// خصائص الطوب اللي المستخدم بيعدّلها (قيم مرجعية في الأصل)
+class WallConfig {
+  final Layer foam;
+  final Layer normal;
+  final double plasterThickness;
+
+  const WallConfig({
+    this.foam = kFoamBrickLayer,
+    this.normal = kNormalBrickLayer,
+    this.plasterThickness = 0.02,
+  });
+
+  Layer get plaster => Layer(
+        name: kPlasterLayer.name,
+        thickness: plasterThickness,
+        lambda: kPlasterLayer.lambda,
+        density: kPlasterLayer.density,
+        specificHeat: kPlasterLayer.specificHeat,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'foam': foam.toJson(),
+        'normal': normal.toJson(),
+        'plaster_thickness': plasterThickness,
+      };
+
+  factory WallConfig.fromJson(Map<String, dynamic> j) => WallConfig(
+        foam: j['foam'] is Map
+            ? Layer.fromJson((j['foam'] as Map).cast<String, dynamic>())
+            : kFoamBrickLayer,
+        normal: j['normal'] is Map
+            ? Layer.fromJson((j['normal'] as Map).cast<String, dynamic>())
+            : kNormalBrickLayer,
+        plasterThickness: (j['plaster_thickness'] as num?)?.toDouble() ?? 0.02,
+      );
+}
 
 class UiPrefs {
   /// الفترة بالساعات لما الوضع «آخر فترة»
@@ -18,16 +57,26 @@ class UiPrefs {
   /// true = التحليل على التجربة المختارة
   final bool experimentMode;
 
-  const UiPrefs({this.rangeHours = 24, this.experimentMode = false});
+  /// خصائص الطوب المستخدمة في الحساب النظري
+  final WallConfig walls;
 
-  UiPrefs copyWith({int? rangeHours, bool? experimentMode}) => UiPrefs(
+  const UiPrefs({
+    this.rangeHours = 24,
+    this.experimentMode = false,
+    this.walls = const WallConfig(),
+  });
+
+  UiPrefs copyWith({int? rangeHours, bool? experimentMode, WallConfig? walls}) =>
+      UiPrefs(
         rangeHours: rangeHours ?? this.rangeHours,
         experimentMode: experimentMode ?? this.experimentMode,
+        walls: walls ?? this.walls,
       );
 
   Map<String, dynamic> toJson() => {
         'range_hours': rangeHours,
         'experiment_mode': experimentMode,
+        'walls': walls.toJson(),
       };
 
   factory UiPrefs.fromJson(Map<String, dynamic> j) {
@@ -36,6 +85,9 @@ class UiPrefs {
     return UiPrefs(
       rangeHours: kRangeChoices.contains(hours) ? hours! : 24,
       experimentMode: j['experiment_mode'] == true,
+      walls: j['walls'] is Map
+          ? WallConfig.fromJson((j['walls'] as Map).cast<String, dynamic>())
+          : const WallConfig(),
     );
   }
 }

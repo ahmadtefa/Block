@@ -10,6 +10,7 @@
 import 'package:flutter/material.dart';
 
 import 'fmt.dart';
+import 'iso13786.dart';
 import 'prefs.dart';
 import 'theme.dart';
 
@@ -25,6 +26,10 @@ class SettingsPage extends StatelessWidget {
 
   final int rangeHours;
   final ValueChanged<int> onRangeChanged;
+
+  /// خصائص الطوب (ISO 13786)
+  final WallConfig walls;
+  final ValueChanged<WallConfig>? onWallsChanged;
 
   final int intervalSeconds;
   final String clockLabel;
@@ -47,6 +52,8 @@ class SettingsPage extends StatelessWidget {
     required this.onPollChanged,
     required this.rangeHours,
     required this.onRangeChanged,
+    this.walls = const WallConfig(),
+    this.onWallsChanged,
     required this.intervalSeconds,
     required this.clockLabel,
     required this.boot,
@@ -236,6 +243,25 @@ class SettingsPage extends StatelessWidget {
               ),
             ),
           ],
+          if (onWallsChanged != null)
+            _card(
+              context,
+              title: 'خصائص الطوب (الحساب النظري)',
+              icon: Icons.foundation_outlined,
+              children: [
+                Text(
+                  'قيم مرجعية من جداول ISO 10456 — عدّلها لو عندك قياس للطوب '
+                  'اللي عندك. الحساب النظري بيستخدمها.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.5,
+                    color: mutedColor(context),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                _WallFields(walls: walls, onChanged: onWallsChanged!),
+              ],
+            ),
         ],
       ),
     );
@@ -262,9 +288,12 @@ class SettingsPage extends StatelessWidget {
               children: [
                 Icon(icon, size: 18, color: Theme.of(context).colorScheme.primary),
                 const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 13.5),
+                  ),
                 ),
               ],
             ),
@@ -312,4 +341,144 @@ class SettingsPage extends StatelessWidget {
           ],
         ),
       );
+}
+
+
+/// محرر خصائص الطوب: سمك/λ/ρ/cp لكل نوع + سمك المحارة
+class _WallFields extends StatefulWidget {
+  final WallConfig walls;
+  final ValueChanged<WallConfig> onChanged;
+
+  const _WallFields({required this.walls, required this.onChanged});
+
+  @override
+  State<_WallFields> createState() => _WallFieldsState();
+}
+
+class _WallFieldsState extends State<_WallFields> {
+  late final Map<String, TextEditingController> _c;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = {
+      'foam_thickness': TextEditingController(
+          text: (widget.walls.foam.thickness * 100).toStringAsFixed(0)),
+      'foam_lambda': TextEditingController(
+          text: widget.walls.foam.lambda.toStringAsFixed(2)),
+      'foam_density': TextEditingController(
+          text: widget.walls.foam.density.toStringAsFixed(0)),
+      'foam_cp': TextEditingController(
+          text: widget.walls.foam.specificHeat.toStringAsFixed(0)),
+      'normal_thickness': TextEditingController(
+          text: (widget.walls.normal.thickness * 100).toStringAsFixed(0)),
+      'normal_lambda': TextEditingController(
+          text: widget.walls.normal.lambda.toStringAsFixed(2)),
+      'normal_density': TextEditingController(
+          text: widget.walls.normal.density.toStringAsFixed(0)),
+      'normal_cp': TextEditingController(
+          text: widget.walls.normal.specificHeat.toStringAsFixed(0)),
+      'plaster': TextEditingController(
+          text: (widget.walls.plasterThickness * 100).toStringAsFixed(1)),
+    };
+  }
+
+  @override
+  void dispose() {
+    for (final c in _c.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  double _v(String k, double fallback) =>
+      double.tryParse(_c[k]!.text.trim().replaceAll(',', '.')) ?? fallback;
+
+  void _save() {
+    Layer brick(String p, Layer base) => Layer(
+          name: base.name,
+          thickness: _v('${p}_thickness', base.thickness * 100) / 100,
+          lambda: _v('${p}_lambda', base.lambda),
+          density: _v('${p}_density', base.density),
+          specificHeat: _v('${p}_cp', base.specificHeat),
+        );
+    widget.onChanged(WallConfig(
+      foam: brick('foam', widget.walls.foam),
+      normal: brick('normal', widget.walls.normal),
+      plasterThickness: _v('plaster', widget.walls.plasterThickness * 100) / 100,
+    ));
+  }
+
+  Widget _field(String key, String label, String unit) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 3,
+              child: Text(
+                '$label ($unit)',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11.5),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 2,
+              child: TextField(
+                controller: _c[key],
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  contentPadding:
+                      EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                  border: OutlineInputBorder(),
+                ),
+                style: const TextStyle(fontSize: 13),
+                textAlign: TextAlign.center,
+                onSubmitted: (_) => _save(),
+              ),
+            ),
+          ],
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = mutedColor(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('الطوب الرغوي',
+            style: TextStyle(
+                fontSize: 12.5, fontWeight: FontWeight.bold, color: muted)),
+        const SizedBox(height: 6),
+        _field('foam_thickness', 'السمك', 'سم'),
+        _field('foam_lambda', 'توصيل λ', 'W/m·K'),
+        _field('foam_density', 'كثافة ρ', 'kg/m³'),
+        _field('foam_cp', 'حرارة نوعية', 'J/kg·K'),
+        const SizedBox(height: 6),
+        Text('الطوب العادي',
+            style: TextStyle(
+                fontSize: 12.5, fontWeight: FontWeight.bold, color: muted)),
+        const SizedBox(height: 6),
+        _field('normal_thickness', 'السمك', 'سم'),
+        _field('normal_lambda', 'توصيل λ', 'W/m·K'),
+        _field('normal_density', 'كثافة ρ', 'kg/m³'),
+        _field('normal_cp', 'حرارة نوعية', 'J/kg·K'),
+        const SizedBox(height: 6),
+        _field('plaster', 'سمك المحارة', 'سم'),
+        const SizedBox(height: 4),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: FilledButton.icon(
+            onPressed: _save,
+            icon: const Icon(Icons.save_outlined, size: 18),
+            label: const Text('احفظ الخصائص'),
+          ),
+        ),
+      ],
+    );
+  }
 }
