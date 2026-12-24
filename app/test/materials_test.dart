@@ -16,24 +16,24 @@ void main() {
       final labels = kWallMaterials.map((m) => m.label).toList();
       expect(labels.first, contains('طوب رغوي'));
       expect(labels, contains('بلوك رغوي'));
-      expect(labels, contains('بلوك سمالوط — قيم منشورة'));
+      expect(labels, contains('بلوك سمالوط'));
       expect(labels, contains('بلوك أبيض خفيف (AAC 400)'));
       expect(labels, contains('بلوك أسمنتي'));
       expect(labels, contains('طوب طيني'));
       expect(labels.length, greaterThanOrEqualTo(5));
     });
 
-    test('بلوك سمالوط المنشور: 500 كجم/م³ وλ 0.144 بمصدر مذكور', () {
+    test('بلوك سمالوط: قيمه غير معروفة ومفيش أرقام مخترعة', () {
       final m = materialById('samalout_published')!;
-      expect(m.density, 500);
-      expect(m.lambda, 0.144);
-      expect(m.defaultThickness, 0.20);
-      expect(m.note, contains('shamlangroup'));
-      expect(m.note, contains('الشملان'));
+      expect(m.label, 'بلوك سمالوط');
+      expect(m.unknown, isTrue);
+      expect(m.note, contains('غير معروفة'));
+      expect(m.note ?? '', isNot(contains('shamlangroup')));
     });
 
     test('بلوك رغوي (المقاس): 600 كجم/م³ وλ 0.18 من قياس الطوبة', () {
       final m = materialById('samalout_white')!;
+      expect(m.label, 'بلوك رغوي');
       expect(m.density, 600);
       expect(m.lambda, 0.18);
       expect(m.specificHeat, 1000);
@@ -45,6 +45,7 @@ void main() {
 
     test('كل نوع ليه قيم معقولة', () {
       for (final m in kWallMaterials) {
+        if (m.unknown) continue; // النوع غير المعروف مالوش أرقام
         expect(m.lambda, greaterThan(0.02));
         expect(m.lambda, lessThan(2.0));
         expect(m.density, greaterThan(300));

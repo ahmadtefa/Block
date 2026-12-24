@@ -47,6 +47,9 @@ class ReportData {
   /// القيمة النظرية (ISO 13786)
   final WallPairComparison? theory;
 
+  /// خصائص الطوب فيها نوع قيمه غير معروفة
+  final bool wallUnknown;
+
   const ReportData({
     required this.appName,
     required this.exportTime,
@@ -62,6 +65,7 @@ class ReportData {
     this.experimentRange,
     this.stuckSensors = const [],
     this.theory,
+    this.wallUnknown = false,
   });
 }
 
@@ -205,7 +209,14 @@ String _summaryPage(ReportData d) {
 /// المتوقع نظريًا (ISO 13786) + المقارنة على نفس السمك
 String _theoryBlock(ReportData d) {
   final t = d.theory;
-  if (t == null) return '';
+  if (t == null) {
+    if (!d.wallUnknown) return '';
+    return '''
+<h2>المتوقع نظريًا (ISO 13786)</h2>
+<div class="note">غير معروف: في نوع طوب مختار مفيش له قيم منشورة موثوقة (كثافة وλ)،
+فمفيش حساب نظري في التقرير ده. اختار نوع تاني أو اكتب القيم من «متقدم» في الإعدادات.</div>
+''';
+  }
   String row(String label, Iso13786Result r, double thickness, double? measured) {
     final diff = measured == null ? null : measured - r.insulationPercent;
     return '<tr><td class="name">$label (${(thickness * 100).round()} سم)</td>'

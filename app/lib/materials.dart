@@ -28,6 +28,9 @@ class WallMaterial {
   /// ملاحظة تظهر للمستخدم جنب النوع (اختيارية)
   final String? note;
 
+  /// true = مفيش قيم منشورة موثوقة للمادة دي، فالحساب النظري بيتوقف
+  final bool unknown;
+
   const WallMaterial({
     required this.id,
     required this.label,
@@ -36,6 +39,7 @@ class WallMaterial {
     required this.specificHeat,
     required this.defaultThickness,
     this.note,
+    this.unknown = false,
   });
 
   Layer layer({double? thickness}) => Layer(
@@ -64,21 +68,22 @@ const List<WallMaterial> kWallMaterials = [
     density: 600,
     specificHeat: 1000,
     defaultThickness: 0.20,
-    note: 'مبنية على قياس الطوبة بتاعتك: ٦٠×٢٠×٢٠ سم و١٤.٤ كجم → '
-        '٦٠٠ كجم/م³، وλ = 0.18 (المدى المعتمد للكثافة دي ٠.١٥–٠.٢٠). '
-        'مش قيم جدول عام — وتتظبط من «متقدم».',
+    note: 'الكثافة ٦٠٠ كجم/م³ محسوبة من قياس طوبتك (٦٠×٢٠×٢٠ سم و١٤.٤ كجم). '
+        'لكن λ = 0.18 تقديرية من مدى الكثافة دي — مش مقاسة على طوبك. '
+        'لو عندك قياس، اكتبه من «متقدم».',
   ),
   WallMaterial(
     id: 'samalout_published',
-    label: 'بلوك سمالوط — قيم منشورة',
-    lambda: 0.144,
-    density: 500,
+    label: 'بلوك سمالوط',
+    lambda: 0,
+    density: 0,
     specificHeat: 1000,
     defaultThickness: 0.20,
-    note: 'قيم منشورة لبلوك أبيض عازل مصري (الشملان): كثافة ٥٠٠ كجم/م³ '
-        'وλ = ٠.١٤٤ و/م·ك — المصدر: shamlangroup.com (صفحة الطوب الأبيض '
-        'العازل). دي قيم مُعلنة للمنتج، مش قياس لمصنع سمالوط تحديدًا؛ '
-        'لو معاك ورقة مواصفات من مصنعك، عدّلها من «متقدم».',
+    unknown: true,
+    note: 'مفيش مصدر منشور بيطابق بلوك سمالوط نفسه (كثافة وλ)، فالقيم '
+        'غير معروفة والحساب النظري متوقف. مش بنستخدم قيم بلوك تاني ولا '
+        'تقدير إقليمي مكانها. لو معاك ورقة مواصفات من المصنع، اكتب القيم '
+        'من «متقدم».',
   ),
   WallMaterial(
     id: 'aac400',

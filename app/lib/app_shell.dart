@@ -319,8 +319,12 @@ class AppShellState extends State<AppShell> {
   }
 
   /// القيمة النظرية للحيطين (ISO 13786) بقيم المواد المرجعية
-  WallPairComparison get _theory =>
-      compareWalls(foam: _walls.foam, normal: _walls.normal);
+  bool get _wallsUnknown =>
+      _walls.foamType.unknown || _walls.normalType.unknown;
+
+  WallPairComparison? get _theory => _wallsUnknown
+      ? null
+      : compareWalls(foam: _walls.foam, normal: _walls.normal);
 
   /// اختيار الفترة من صفحة الرسم أو الإعدادات.
   /// null = «التجربة»، ٦/١٢/٢٤ = آخر فترة بالساعات.
@@ -508,6 +512,7 @@ class AppShellState extends State<AppShell> {
         experimentName: _experimentMode ? _selected?.name : null,
         experimentRange: _experimentMode ? _selected?.rangeLabel : null,
         theory: _theory,
+        wallUnknown: _wallsUnknown,
         stuckSensors: [for (final k in _comparison.stuckSensors) k.label],
       );
       await exportReport(data);
@@ -583,6 +588,7 @@ class AppShellState extends State<AppShell> {
                 hasExperiments: _experiments.isNotEmpty,
                 onRangeMode: _setRangeMode,
                 theory: _theory,
+                wallUnknown: _wallsUnknown,
                 stuckSensors: _comparison.stuckSensors,
                 deviceAnswers: _reading != null,
                 historyError: _historyError,

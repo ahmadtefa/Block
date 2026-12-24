@@ -39,6 +39,9 @@ class ChartPage extends StatelessWidget {
   /// القيمة النظرية (ISO 13786) — اختيارية
   final WallPairComparison? theory;
 
+  /// خصائص الطوب فيها نوع قيمه غير معروفة → الحساب النظري متوقف
+  final bool wallUnknown;
+
   /// التجربة اللي التحليل بيتحسب عليها (null = آخر فترة)
   final Experiment? experiment;
 
@@ -66,6 +69,7 @@ class ChartPage extends StatelessWidget {
     this.historySkipped = 0,
     this.onRetryHistory,
     this.theory,
+    this.wallUnknown = false,
     this.experiment,
     this.experimentMode = false,
     this.hasExperiments = false,
@@ -175,6 +179,10 @@ class ChartPage extends StatelessWidget {
             const SizedBox(height: 12),
           ],
           _exposureSection(context),
+          if (theory == null && wallUnknown) ...[
+            _unknownWallCard(context),
+            const SizedBox(height: 10),
+          ],
           if (theory != null) ...[
             const SizedBox(height: 12),
             _theoryCard(context, theory!),
@@ -422,6 +430,41 @@ class ChartPage extends StatelessWidget {
       ),
     );
   }
+
+  Widget _unknownWallCard(BuildContext context) => Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(
+          color: cardColor(context),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: lineColor(context)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.help_outline,
+                size: 18, color: mutedColor(context)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('المتوقع نظريًا: غير معروف',
+                      style: TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 13.5)),
+                  const SizedBox(height: 4),
+                  Text(
+                    'في نوع طوب مختار مفيش له قيم منشورة موثوقة (كثافة وλ)، '
+                    'فمش بنحسب عليه حاجة. اختار نوع تاني أو اكتب القيم من '
+                    '«متقدم» في الإعدادات.',
+                    style: TextStyle(
+                        fontSize: 11.5, height: 1.45, color: mutedColor(context)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
 
   // ---------- المتوقع نظريًا (ISO 13786) ----------
 
