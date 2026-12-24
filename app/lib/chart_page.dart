@@ -25,6 +25,15 @@ class ChartPage extends StatelessWidget {
   /// خطأ سحب القرايات المحفوظة (لو حصل)
   final String? historyError;
 
+  /// آخر مرة السجل رجع فيها تمام (عشان نقول إن اللي معروض قديم)
+  final DateTime? historyOkAt;
+
+  /// عدد السطور التالفة اللي اتخطّت في آخر رد
+  final int historySkipped;
+
+  /// «جرّب تاني»
+  final VoidCallback? onRetryHistory;
+
   /// التجربة اللي التحليل بيتحسب عليها (null = آخر فترة)
   final Experiment? experiment;
 
@@ -39,6 +48,9 @@ class ChartPage extends StatelessWidget {
     required this.samples,
     this.deviceAnswers = false,
     this.historyError,
+    this.historyOkAt,
+    this.historySkipped = 0,
+    this.onRetryHistory,
     this.experiment,
     this.stuckSensors = const [],
     required this.intervalSeconds,
@@ -75,6 +87,13 @@ class ChartPage extends StatelessWidget {
                 ),
               ],
             ),
+            if (historySkipped > 0) ...[
+              const SizedBox(height: 4),
+              Text(
+                '$historySkipped سطر في رد البورد مش مفهوم — اتخطّى والباقي مرسوم',
+                style: TextStyle(fontSize: 11, color: mutedColor(context)),
+              ),
+            ],
             const SizedBox(height: 10),
             if (samples.length < 2)
               SizedBox(
@@ -309,6 +328,24 @@ class ChartPage extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(msg, style: const TextStyle(fontSize: 12, height: 1.5)),
+            if (historyOkAt != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                'اللي تحت آخر نسخة نجحت ${fmtTime(historyOkAt!)} — مش قراية جديدة',
+                style: TextStyle(fontSize: 11.5, color: mutedColor(context)),
+              ),
+            ],
+            if (onRetryHistory != null) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: OutlinedButton.icon(
+                  onPressed: onRetryHistory,
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: const Text('جرّب تاني'),
+                ),
+              ),
+            ],
           ],
         ),
       );

@@ -74,6 +74,7 @@ class AppShellState extends State<AppShell> {
   bool _pollInFlight = false;
   bool _exporting = false;
   String? _historyError; // خطأ سحب القرايات المحفوظة — منفصل عن خطأ الاتصال
+  DateTime? _historyOkAt; // آخر مرة السجل رجع تمام
   DateTime? _uptimeEpoch; // لحظة تشغيل البورد بساعة الموبايل (لما مفيش نت)
   DateTime? _lastUpdate;
   int _rangeHours = 24;
@@ -214,15 +215,23 @@ class AppShellState extends State<AppShell> {
       setState(() {
         _history = h;
         _historyError = null;
+        _historyOkAt = _now();
       });
     } on ApiException catch (e) {
       if (!mounted) return;
-      // خطأ السجل بيتعرض في صفحة الرسم ومش بيتمسح بتحديث القراية اللحظية
+      // خطأ السجل بيتعرض في صفحة الرسم ومش بيتمسح بتحديث القراية اللحظية.
+      // القرايات القديمة بتفضل معروضة — مش بنفضّي الشاشة بسبب تحديث فشل.
       setState(() => _historyError = e.message);
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
-      setState(() => _historyError = 'مش قادر أسحب القرايات — جرّب تحديث تاني');
+      setState(() => _historyError = 'حصل خطأ مش متوقع وأنا بسحب السجل: $e');
     }
+  }
+
+  /// «جرّب تاني» من كرت خطأ السجل
+  Future<void> _retryHistory() async {
+    setState(() => _historyError = null);
+    await _loadHistory();
   }
 
   void _connect() {
@@ -521,6 +530,9 @@ class AppShellState extends State<AppShell> {
                 stuckSensors: _comparison.stuckSensors,
                 deviceAnswers: _reading != null,
                 historyError: _historyError,
+                historyOkAt: _historyOkAt,
+                historySkipped: _history?.skipped ?? 0,
+                onRetryHistory: _retryHistory,
                 intervalSeconds: _interval,
                 rangeHours: _rangeHours,
                 comparison: _comparison,
