@@ -10,7 +10,7 @@
 import 'package:flutter/material.dart';
 
 import 'fmt.dart';
-import 'iso13786.dart';
+import 'materials.dart';
 import 'prefs.dart';
 import 'theme.dart';
 
@@ -344,7 +344,7 @@ class SettingsPage extends StatelessWidget {
 }
 
 
-/// محرر خصائص الطوب: سمك/λ/ρ/cp لكل نوع + سمك المحارة
+/// محرر خصائص الطوب: نوع المادة + السمك، والقيم التفصيلية تحت «متقدم»
 class _WallFields extends StatefulWidget {
   final WallConfig walls;
   final ValueChanged<WallConfig> onChanged;
@@ -363,21 +363,27 @@ class _WallFieldsState extends State<_WallFields> {
     super.initState();
     _c = {
       'foam_thickness': TextEditingController(
-          text: (widget.walls.foam.thickness * 100).toStringAsFixed(0)),
-      'foam_lambda': TextEditingController(
-          text: widget.walls.foam.lambda.toStringAsFixed(2)),
-      'foam_density': TextEditingController(
-          text: widget.walls.foam.density.toStringAsFixed(0)),
-      'foam_cp': TextEditingController(
-          text: widget.walls.foam.specificHeat.toStringAsFixed(0)),
+          text: (widget.walls.foamThickness * 100).toStringAsFixed(0)),
       'normal_thickness': TextEditingController(
-          text: (widget.walls.normal.thickness * 100).toStringAsFixed(0)),
+          text: (widget.walls.normalThickness * 100).toStringAsFixed(0)),
+      'foam_lambda': TextEditingController(
+          text: (widget.walls.foamLambda ?? widget.walls.foamType.lambda)
+              .toStringAsFixed(2)),
+      'foam_density': TextEditingController(
+          text: (widget.walls.foamDensity ?? widget.walls.foamType.density)
+              .toStringAsFixed(0)),
+      'foam_cp': TextEditingController(
+          text: (widget.walls.foamCp ?? widget.walls.foamType.specificHeat)
+              .toStringAsFixed(0)),
       'normal_lambda': TextEditingController(
-          text: widget.walls.normal.lambda.toStringAsFixed(2)),
+          text: (widget.walls.normalLambda ?? widget.walls.normalType.lambda)
+              .toStringAsFixed(2)),
       'normal_density': TextEditingController(
-          text: widget.walls.normal.density.toStringAsFixed(0)),
+          text: (widget.walls.normalDensity ?? widget.walls.normalType.density)
+              .toStringAsFixed(0)),
       'normal_cp': TextEditingController(
-          text: widget.walls.normal.specificHeat.toStringAsFixed(0)),
+          text: (widget.walls.normalCp ?? widget.walls.normalType.specificHeat)
+              .toStringAsFixed(0)),
       'plaster': TextEditingController(
           text: (widget.walls.plasterThickness * 100).toStringAsFixed(1)),
     };
@@ -391,36 +397,94 @@ class _WallFieldsState extends State<_WallFields> {
     super.dispose();
   }
 
-  double _v(String k, double fallback) =>
-      double.tryParse(_c[k]!.text.trim().replaceAll(',', '.')) ?? fallback;
+  double? _num(String k) =>
+      double.tryParse(_c[k]!.text.trim().replaceAll(',', '.'));
 
-  void _save() {
-    Layer brick(String p, Layer base) => Layer(
-          name: base.name,
-          thickness: _v('${p}_thickness', base.thickness * 100) / 100,
-          lambda: _v('${p}_lambda', base.lambda),
-          density: _v('${p}_density', base.density),
-          specificHeat: _v('${p}_cp', base.specificHeat),
-        );
-    widget.onChanged(WallConfig(
-      foam: brick('foam', widget.walls.foam),
-      normal: brick('normal', widget.walls.normal),
-      plasterThickness: _v('plaster', widget.walls.plasterThickness * 100) / 100,
+  void _save({bool advanced = false}) {
+    final foamThickness =
+        (_num('foam_thickness') ?? widget.walls.foamThickness * 100) / 100;
+    final normalThickness =
+        (_num('normal_thickness') ?? widget.walls.normalThickness * 100) / 100;
+    widget.onChanged(widget.walls.copyWith(
+      foamThickness: foamThickness,
+      normalThickness: normalThickness,
+      plasterThickness:
+          (_num('plaster') ?? widget.walls.plasterThickness * 100) / 100,
+      foamLambda: advanced ? _num('foam_lambda') : widget.walls.foamLambda,
+      foamDensity: advanced ? _num('foam_density') : widget.walls.foamDensity,
+      foamCp: advanced ? _num('foam_cp') : widget.walls.foamCp,
+      normalLambda: advanced ? _num('normal_lambda') : widget.walls.normalLambda,
+      normalDensity:
+          advanced ? _num('normal_density') : widget.walls.normalDensity,
+      normalCp: advanced ? _num('normal_cp') : widget.walls.normalCp,
     ));
   }
 
-  Widget _field(String key, String label, String unit) => Padding(
+  /// اختيار نوع جديد: القيم المرجعية بترجع للجديد والتعديلات بتتمسح
+  void _pickMaterial({required bool foam, required String id}) {
+    final m =
+        materialOr(id, foam ? kDefaultFoamMaterial : kDefaultNormalMaterial);
+    final prefix = foam ? 'foam' : 'normal';
+    _c['${prefix}_lambda']!.text = m.lambda.toStringAsFixed(2);
+    _c['${prefix}_density']!.text = m.density.toStringAsFixed(0);
+    _c['${prefix}_cp']!.text = m.specificHeat.toStringAsFixed(0);
+    widget.onChanged(WallConfig(
+      foamMaterial: foam ? m.id : widget.walls.foamMaterial,
+      foamThickness: widget.walls.foamThickness,
+      normalMaterial: foam ? widget.walls.normalMaterial : m.id,
+      normalThickness: widget.walls.normalThickness,
+      plasterThickness: widget.walls.plasterThickness,
+      foamLambda: foam ? null : widget.walls.foamLambda,
+      foamDensity: foam ? null : widget.walls.foamDensity,
+      foamCp: foam ? null : widget.walls.foamCp,
+      normalLambda: foam ? widget.walls.normalLambda : null,
+      normalDensity: foam ? widget.walls.normalDensity : null,
+      normalCp: foam ? widget.walls.normalCp : null,
+    ));
+  }
+
+  Widget _thickness(String key) => Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 4),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 3,
+              child: Text('السمك (سم)',
+                  style: TextStyle(
+                      fontSize: 11.5, color: mutedColor(context))),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 2,
+              child: TextField(
+                key: ValueKey(key),
+                controller: _c[key],
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  contentPadding:
+                      EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                  border: OutlineInputBorder(),
+                ),
+                style: const TextStyle(fontSize: 13),
+                textAlign: TextAlign.center,
+                onSubmitted: (_) => _save(),
+                onEditingComplete: _save,
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _advancedField(String key, String label, String unit) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Row(
           children: [
             Expanded(
               flex: 3,
-              child: Text(
-                '$label ($unit)',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11.5),
-              ),
+              child: Text('$label ($unit)',
+                  maxLines: 2, style: const TextStyle(fontSize: 11.5)),
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -437,12 +501,37 @@ class _WallFieldsState extends State<_WallFields> {
                 ),
                 style: const TextStyle(fontSize: 13),
                 textAlign: TextAlign.center,
-                onSubmitted: (_) => _save(),
+                onSubmitted: (_) => _save(advanced: true),
+                onEditingComplete: () => _save(advanced: true),
               ),
             ),
           ],
         ),
       );
+
+  Widget _materialDropdown({required bool foam}) {
+    final current =
+        foam ? widget.walls.foamMaterial : widget.walls.normalMaterial;
+    return DropdownButtonFormField<String>(
+      initialValue: current,
+      isExpanded: true,
+      decoration: const InputDecoration(
+        isDense: true,
+        contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        border: OutlineInputBorder(),
+      ),
+      style: TextStyle(
+          fontSize: 13, color: Theme.of(context).colorScheme.onSurface),
+      items: [
+        for (final m in kWallMaterials)
+          DropdownMenuItem(value: m.id, child: Text(m.label)),
+      ],
+      onChanged: (v) {
+        if (v == null) return;
+        _pickMaterial(foam: foam, id: v);
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -450,33 +539,59 @@ class _WallFieldsState extends State<_WallFields> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('الطوب الرغوي',
+        Text('غرفة الفوم',
             style: TextStyle(
                 fontSize: 12.5, fontWeight: FontWeight.bold, color: muted)),
         const SizedBox(height: 6),
-        _field('foam_thickness', 'السمك', 'سم'),
-        _field('foam_lambda', 'توصيل λ', 'W/m·K'),
-        _field('foam_density', 'كثافة ρ', 'kg/m³'),
-        _field('foam_cp', 'حرارة نوعية', 'J/kg·K'),
-        const SizedBox(height: 6),
-        Text('الطوب العادي',
-            style: TextStyle(
-                fontSize: 12.5, fontWeight: FontWeight.bold, color: muted)),
-        const SizedBox(height: 6),
-        _field('normal_thickness', 'السمك', 'سم'),
-        _field('normal_lambda', 'توصيل λ', 'W/m·K'),
-        _field('normal_density', 'كثافة ρ', 'kg/m³'),
-        _field('normal_cp', 'حرارة نوعية', 'J/kg·K'),
-        const SizedBox(height: 6),
-        _field('plaster', 'سمك المحارة', 'سم'),
-        const SizedBox(height: 4),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: FilledButton.icon(
-            onPressed: _save,
-            icon: const Icon(Icons.save_outlined, size: 18),
-            label: const Text('احفظ الخصائص'),
+        _materialDropdown(foam: true),
+        if (widget.walls.foamType.note != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              widget.walls.foamType.note!,
+              style: TextStyle(fontSize: 10.5, height: 1.4, color: muted),
+            ),
           ),
+        _thickness('foam_thickness'),
+        const SizedBox(height: 12),
+        Text('غرفة الطوب العادي',
+            style: TextStyle(
+                fontSize: 12.5, fontWeight: FontWeight.bold, color: muted)),
+        const SizedBox(height: 6),
+        _materialDropdown(foam: false),
+        if (widget.walls.normalType.note != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              widget.walls.normalType.note!,
+              style: TextStyle(fontSize: 10.5, height: 1.4, color: muted),
+            ),
+          ),
+        _thickness('normal_thickness'),
+        const SizedBox(height: 8),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(bottom: 8),
+          title: Text('متقدم',
+              style: TextStyle(
+                  fontSize: 12, color: Theme.of(context).colorScheme.primary)),
+          children: [
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                'قيم المواد — بتتغير لوحدها لما تختار نوع تاني',
+                style: TextStyle(fontSize: 11, color: muted),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _advancedField('foam_lambda', 'توصيل الفوم λ', 'W/m·K'),
+            _advancedField('foam_density', 'كثافة الفوم ρ', 'kg/m³'),
+            _advancedField('foam_cp', 'حرارة الفوم النوعية', 'J/kg·K'),
+            _advancedField('normal_lambda', 'توصيل العادي λ', 'W/m·K'),
+            _advancedField('normal_density', 'كثافة العادي ρ', 'kg/m³'),
+            _advancedField('normal_cp', 'حرارة العادي النوعية', 'J/kg·K'),
+            _advancedField('plaster', 'سمك المحارة', 'سم'),
+          ],
         ),
       ],
     );
