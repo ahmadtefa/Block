@@ -114,7 +114,8 @@ td.name { text-align: right; }
   padding: 2.5mm; text-align: center; }
 .kpi .v { font-size: 14pt; font-weight: bold; color: #0d3c6e; display: block; }
 .kpi .l { font-size: 8.5pt; color: #5c6b76; }
-.chart { width: 100%; height: auto; border: 0.3mm solid #d7e0e7; border-radius: 2mm; }
+.chart { display: block; margin: 0 auto; width: 100%; height: 88mm; object-fit: contain;
+  border: 0.3mm solid #d7e0e7; border-radius: 2mm; }
 .note { font-size: 8.5pt; color: #5c6b76; margin-top: 2.5mm; }
 .fill { display: flex; align-items: flex-end; margin-bottom: 6mm; font-size: 10.5pt; }
 .fill .lbl { white-space: nowrap; color: #24404f; font-weight: bold; }
