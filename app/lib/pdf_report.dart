@@ -146,8 +146,7 @@ String _coverPage(ReportData d) {
   <tr><th>الحساسات</th><td>${SensorKind.values.map((k) => k.longLabel).join(' — ')}</td></tr>
   <tr><th>مدة القراية (التسجيل)</th><td>${intervalLabel(d.intervalSeconds)}</td></tr>
   <tr><th>الفترة المشمولة</th><td>${d.experimentName == null ? 'آخر ${d.rangeHours} ساعة' : 'تجربة: ${_esc(d.experimentName!)}'} — ${d.samples.length} قراية</td></tr>
-  ${d.experimentRange == null ? '' : '<tr><th>وقت التجربة</th><td>${_esc(d.experimentRange!)}</td></tr>'}
-  <tr><th>من — إلى</th><td>${_esc(first ?? '—')} — ${_esc(last ?? '—')}</td></tr>
+  <tr><th>${d.experimentName == null ? 'الفترة من — إلى' : 'وقت التجربة'}</th><td>${_esc(d.experimentRange ?? '${first ?? '—'} — ${last ?? '—'}')}</td></tr>
   <tr><th>مصدر وقت الجهاز</th><td>${_esc(clock)}</td></tr>
 </table>
 ''';
