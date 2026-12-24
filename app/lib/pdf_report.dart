@@ -197,6 +197,32 @@ String _summaryPage(ReportData d) {
 }
 
 /// صفحة المقارنة بالجو: معدل التغير ونسبة العزل وبطء الاستجابة لكل نوع طوب
+/// شروط صلاحية القياس — نفس منطق الشاشة
+String _validityBlock(RigComparison c) {
+  final v = c.validity;
+  final rows = [
+    for (final chk in v.checks)
+      '<tr><td class="name">${_esc(chk.label)}</td>'
+          '<td>${_esc(chk.detail)}</td>'
+          '<td>${chk.ok ? 'متحقق' : 'مش متحقق'}</td></tr>',
+  ].join('\n  ');
+  final fixes = v.blocking
+      .map((chk) =>
+          '<div class="note">• ${_esc(chk.label)} — ${_esc(chk.fix)}</div>')
+      .join('\n');
+  return '''
+<h2>شروط صلاحية القياس</h2>
+<table class="grid">
+  <tr><th>الشرط</th><th>القيمة الحالية</th><th>الحالة</th></tr>
+  $rows
+</table>
+<div class="verdict" style="${v.valid ? '' : 'background:#fdf5e6;border-color:#e0c07a'}">
+${v.valid ? 'القياس صالح للحكم على العزل.' : 'القياس مش صالح للحكم على العزل — الأرقام تحت مؤشر مش رقم نهائي.'}
+</div>
+${v.notes.isEmpty ? '' : '<div class="note">ملاحظات (مش أخطاء — النتيجة بتتحسن لو اتظبطت): ${_esc(v.notes.map((c) => '${c.label} (${c.detail})').join('، '))}</div>'}
+$fixes''';
+}
+
 String _comparisonPage(ReportData d) {
   final c = d.comparison;
 
@@ -207,6 +233,7 @@ String _comparisonPage(ReportData d) {
         ? c.foamLagHours
         : (k == SensorKind.normal ? c.normalLagHours : null);
     final gap = c.instantGapToAmbient(k);
+    final df = c.decrementFactorOf(k);
     final insText = ins == null
         ? (c.ambientRateSteady ? 'الجو ثابت' : '—')
         : '${ins.round()}٪';
@@ -217,6 +244,7 @@ String _comparisonPage(ReportData d) {
     return '<tr><td class="name">${k.longLabel}</td>'
         '<td>${rate == null ? '—' : rate.toStringAsFixed(2)}</td>'
         '<td>${_esc(insText)}</td>'
+        '<td>${df == null ? '—' : df.toStringAsFixed(2)}</td>'
         '<td>${lag == null ? '—' : formatHours(lag)}</td>'
         '<td>${_esc(gapText)}</td></tr>';
   }
@@ -231,6 +259,8 @@ String _comparisonPage(ReportData d) {
 
 ${d.stuckSensors.isEmpty ? '' : '<div class="verdict" style="background:#fdeeee;border-color:#e3a4a4">تحذير: حساس واقف — ' '${_esc(d.stuckSensors.join(' و'))}. القراية ثابتة من أكتر من ٣ ساعات والتانيين بيتغيروا، فنسبة العزل والمعدلات مش موثوقة.</div>'}
 
+${_validityBlock(c)}
+
 <div class="kpi">
   <div><span class="v">${foamIns == null ? '—' : '${foamIns.round()}٪'}</span><span class="l">نسبة عزل غرفة الفوم</span></div>
   <div><span class="v">${normalIns == null ? '—' : '${normalIns.round()}٪'}</span><span class="l">نسبة عزل الطوب العادي</span></div>
@@ -238,7 +268,7 @@ ${d.stuckSensors.isEmpty ? '' : '<div class="verdict" style="background:#fdeeee;
 </div>
 
 <table class="grid">
-  <tr><th>الحساس</th><th>معدل التغير (°/ساعة)</th><th>نسبة العزل</th><th>بطء الاستجابة</th><th>الفرق دلوقتي عن الجو</th></tr>
+  <tr><th>الحساس</th><th>معدل التغير (°/ساعة)</th><th>نسبة العزل</th><th>مُعامل التخفيض DF</th><th>بطء الاستجابة</th><th>الفرق دلوقتي عن الجو</th></tr>
   ${SensorKind.values.map(row).join('\n  ')}
 </table>
 

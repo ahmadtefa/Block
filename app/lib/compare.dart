@@ -37,6 +37,89 @@ const double kStuckMinHours = 3.0;
 /// مشاكل الحساس
 enum SensorIssue { missing, stuck }
 
+// ---------- شروط صلاحية القياس ----------
+// القياس بيفضل «مؤشر» مش رقم نهائي إلا لو الشروط دي متحققة
+// (ISO 9869 بتشترط فرق حرارة كبير وفترة كفاية).
+
+/// أقل فرق حرارة بين الجو والغرفة (بالدرجة) عشان القياس يبقى معتبر
+const double kMinDeltaT = 10.0;
+
+/// أقل مدة قياس (بالساعة)
+const double kMinValidHours = 24.0;
+
+/// أقل عدد قرايات
+const int kMinValidReadings = 72;
+
+/// خطورة الشرط: ملاحظة صغيرة، ولا حاجة بتخلي الرقم غلط
+enum ValiditySeverity { note, blocking }
+
+/// شرط واحد من شروط الصلاحية
+class ValidityCheck {
+  /// اسم الشرط بالعربي المختصر
+  final String label;
+
+  /// القيمة الحالية
+  final String detail;
+
+  /// متحقق ولا لأ
+  final bool ok;
+
+  /// المفروض يتعمل لو مش متحقق
+  final String fix;
+
+  /// note = سطر صغير، blocking = الكرت الأحمر
+  final ValiditySeverity severity;
+
+  const ValidityCheck(this.label, this.detail, this.ok, this.fix,
+      {this.severity = ValiditySeverity.note});
+}
+
+/// نتيجة فحص صلاحية القياس
+class MeasurementValidity {
+  final List<ValidityCheck> checks;
+
+  /// أكبر فرق حرارة بين الجو والغرف (بالدرجة)
+  final double? deltaT;
+
+  const MeasurementValidity(this.checks, {this.deltaT});
+
+  /// صالح = مفيش ولا مشكلة بتخلي الرقم غلط (الملاحظات مش بتمنع)
+  bool get valid => blocking.isEmpty;
+
+  /// الحاجات اللي فعلاً بتخلي الرقم غلط (كرت أحمر)
+  List<ValidityCheck> get blocking => [
+        for (final c in checks)
+          if (!c.ok && c.severity == ValiditySeverity.blocking) c,
+      ];
+
+  /// ملاحظات صغيرة (سطر واحد، مش خطأ)
+  List<ValidityCheck> get notes => [
+        for (final c in checks)
+          if (!c.ok && c.severity == ValiditySeverity.note) c,
+      ];
+
+  /// كل اللي مش متحقق (ملاحظات + مشاكل)
+  List<ValidityCheck> get problems =>
+      [for (final c in checks) if (!c.ok) c];
+
+  /// ملخص قصير: «القياس مش صالح — فرق الحرارة ١° بس»
+  String get summary {
+    if (!valid) {
+      return 'القياس مش صالح: ${blocking.map((c) => c.label).join('، ')}.';
+    }
+    if (notes.isEmpty) return 'شروط القياس متحققة.';
+    return 'ملاحظات: ${notes.map((c) => c.label).join('، ')}.';
+  }
+
+  /// سطر واحد للملاحظات — بيتعرض صغير مش كخطأ
+  String get noteLine {
+    if (notes.isEmpty) return '';
+    return [
+      for (final c in notes) '${c.label} (${c.detail}) — ${c.fix}',
+    ].join(' ');
+  }
+}
+
 /// إحصاء حساس واحد على الفترة المختارة
 class SensorStats {
   final double? min;
@@ -208,6 +291,11 @@ class RigComparison {
     return seen ? sum : null;
   }
 
+  /// المدة المسجّلة بالساعات: كل قراية بتمثل مدة القراية اللي بعدها
+  /// (٢٨٨ قراية كل ٥ دقايق = ٢٤ ساعة بالظبط)
+  double get recordedHours =>
+      run.isEmpty ? 0 : run.length * intervalSeconds / 3600.0;
+
   /// مدة التشغيل اللي القياس اتعمل عليها بالساعات
   double get spanHours =>
       run.length < 2 ? 0 : (run.length - 1) * intervalSeconds / 3600.0;
@@ -229,6 +317,80 @@ class RigComparison {
       if (othersChange) out[k] = SensorIssue.stuck;
     }
     return out;
+  }
+
+  /// أكبر فرق حرارة بين الجو بره والغرف: متوسط |الجو − الغرفة| لكل غرفة،
+  /// وناخد الأكبر. لو الفرق صغير، القياس مش بيوريك عزل حقيقي.
+  double? get deltaT {
+    double? best;
+    for (final k in [SensorKind.foam, SensorKind.normal]) {
+      var sum = 0.0;
+      var n = 0;
+      for (final s in run) {
+        final a = s.ambient;
+        final v = s.valueOf(k);
+        if (a == null || v == null) continue;
+        sum += (a - v).abs();
+        n++;
+      }
+      if (n == 0) continue;
+      final mean = sum / n;
+      if (best == null || mean > best) best = mean;
+    }
+    return best;
+  }
+
+  /// مُعامل التخفيض (Decrement Factor) = معدل تغيّر الغرفة ÷ معدل تغيّر الجو
+  /// = ١ − نسبة العزل. ١ = مفيش عزل، ٠ = عزل كامل.
+  double? decrementFactorOf(SensorKind k) {
+    final ins = insulationOf(k);
+    if (ins == null) return null;
+    return 1 - ins / 100;
+  }
+
+  /// فحص شروط صلاحية القياس
+  MeasurementValidity get validity {
+    final dt = deltaT;
+    final hours = recordedHours;
+    final dfF = decrementFactorOf(SensorKind.foam);
+    final dfN = decrementFactorOf(SensorKind.normal);
+    final worstDf = (dfF == null || dfN == null)
+        ? (dfF ?? dfN)
+        : (dfF > dfN ? dfF : dfN);
+
+    return MeasurementValidity([
+      ValidityCheck(
+        'فرق الحرارة بين الجو والغرفة أقل من ${kMinDeltaT.round()}°',
+        dt == null ? 'مش معروف' : '${dt.toStringAsFixed(1)}°',
+        dt == null ? false : dt >= kMinDeltaT,
+        'القياس محتاج فرق حرارة ${kMinDeltaT.round()} درجات على الأقل بين '
+            'جوه وبره — سيب البورد شغال لحد ما الجو بره يسخن أو يبرد، '
+            'أو اعمل القياس في وقت اليوم اللي الفرق فيه أكبر.',
+      ),
+      ValidityCheck(
+        'الفترة أقل من ${kMinValidHours.round()} ساعة',
+        formatHours(hours),
+        hours >= kMinValidHours,
+        'سيب الجهاز يسجّل ${kMinValidHours.round()} ساعة على الأقل — '
+            'يوم كامل بيمشي بدورة حر واحدة.',
+      ),
+      ValidityCheck(
+        'القرايات أقل من $kMinValidReadings قراية',
+        '$sampleCount قراية',
+        sampleCount >= kMinValidReadings,
+        'محتاج $kMinValidReadings قراية على الأقل (كل ٥ دقايق) — '
+            'يعني ${(kMinValidReadings * 5 / 60).round()} ساعة تسجيل متواصل.',
+      ),
+      ValidityCheck(
+        'مُعامل التخفيض أكبر من ١ (نسبة العزل سالبة)',
+        worstDf == null ? 'مش معروف' : 'DF = ${worstDf.toStringAsFixed(2)}',
+        worstDf == null ? false : worstDf <= 1,
+        'ده معناه إن الغرفة بتتغير أسرع من الجو — يا إما القرايات لسه قليلة، '
+            'يا إما فيه شمس مباشرة أو مصدر حرارة جوه الغرفة. ابعد الشمس '
+            'عن الغرف وسيب القياس يوم كامل.',
+        severity: ValiditySeverity.blocking,
+      ),
+    ], deltaT: dt);
   }
 
   /// الحساسات الواقفة بس (اللي القراية بتاعتها ما اتغيرتش والتانيين بيتغيروا)

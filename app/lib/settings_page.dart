@@ -10,6 +10,7 @@
 import 'package:flutter/material.dart';
 
 import 'fmt.dart';
+import 'prefs.dart';
 import 'theme.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -57,7 +58,6 @@ class SettingsPage extends StatelessWidget {
   });
 
   static const List<int> kPollChoices = [2, 5, 10, 30];
-  static const List<int> kRangeChoices = [6, 12, 24];
 
   @override
   Widget build(BuildContext context) {

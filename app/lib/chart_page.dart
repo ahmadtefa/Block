@@ -14,6 +14,7 @@ import 'chart.dart';
 import 'compare.dart';
 import 'experiment.dart';
 import 'fmt.dart';
+import 'prefs.dart';
 import 'theme.dart';
 
 class ChartPage extends StatelessWidget {
@@ -37,6 +38,15 @@ class ChartPage extends StatelessWidget {
   /// التجربة اللي التحليل بيتحسب عليها (null = آخر فترة)
   final Experiment? experiment;
 
+  /// الوضع الحالي: تحليل على التجربة؟
+  final bool experimentMode;
+
+  /// فيه تجارب محفوظة (زرار «التجربة» بيتفعّل بيها)
+  final bool hasExperiments;
+
+  /// تغيير الفترة: null = التجربة، ٦/١٢/٢٤ = آخر فترة بالساعات
+  final ValueChanged<int?>? onRangeMode;
+
   /// حساسات واقفة
   final List<SensorKind> stuckSensors;
   final int intervalSeconds;
@@ -52,6 +62,9 @@ class ChartPage extends StatelessWidget {
     this.historySkipped = 0,
     this.onRetryHistory,
     this.experiment,
+    this.experimentMode = false,
+    this.hasExperiments = false,
+    this.onRangeMode,
     this.stuckSensors = const [],
     required this.intervalSeconds,
     required this.rangeHours,
@@ -127,6 +140,10 @@ class ChartPage extends StatelessWidget {
       child: ListView(
         padding: EdgeInsets.fromLTRB(landscape ? 12 : 14, 8, landscape ? 12 : 14, 20),
         children: [
+          if (onRangeMode != null) ...[
+            _rangeBar(context),
+            const SizedBox(height: 10),
+          ],
           _experimentStrip(context),
           const SizedBox(height: 10),
           if (stuckSensors.isNotEmpty) ...[
@@ -134,6 +151,19 @@ class ChartPage extends StatelessWidget {
             const SizedBox(height: 10),
           ],
           _degreeHoursCard(context),
+          if (comparison.validity.blocking.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _validityCard(context),
+          ],
+          if (comparison.validity.blocking.isEmpty &&
+              comparison.validity.notes.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              comparison.validity.noteLine,
+              style: TextStyle(
+                  fontSize: 11, height: 1.45, color: mutedColor(context)),
+            ),
+          ],
           const SizedBox(height: 12),
           if (historyError != null) ...[
             _historyErrorCard(context, historyError!),
@@ -350,6 +380,96 @@ class ChartPage extends StatelessWidget {
         ),
       );
 
+  // ---------- شريط الفترة ----------
+
+  Widget _rangeBar(BuildContext context) {
+    final muted = mutedColor(context);
+    Widget chip(String label, int? hours, bool selected, bool enabled) {
+      return Padding(
+        padding: const EdgeInsetsDirectional.only(end: 8),
+        child: ChoiceChip(
+          label: Text(label, style: const TextStyle(fontSize: 12.5)),
+          selected: selected,
+          showCheckmark: false,
+          onSelected: enabled && onRangeMode != null
+              ? (_) => onRangeMode!(hours)
+              : null,
+          labelStyle: TextStyle(
+            color: selected ? null : (enabled ? null : muted),
+            fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final h in kRangeChoices)
+            chip('$h ساعة', h, !experimentMode && rangeHours == h, true),
+          chip('التجربة', null, experimentMode, hasExperiments),
+        ],
+      ),
+    );
+  }
+
+  // ---------- صلاحية القياس ----------
+
+  Widget _validityCard(BuildContext context) {
+    final v = comparison.validity;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: kWarnColor.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: kWarnColor.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.info_outline, size: 18, color: kWarnColor),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'القياس مش صالح للحكم على العزل',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                    color: kWarnColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'الأرقام اللي تحت بتتغير مع ظرف القياس — استخدمها كمؤشر، '
+            'مش كرقم نهائي.',
+            style: TextStyle(fontSize: 11.5, color: mutedColor(context)),
+          ),
+          for (final c in v.blocking) ...[
+            const SizedBox(height: 8),
+            Text(
+              '• ${c.label} (${c.detail})',
+              style: const TextStyle(fontSize: 12, height: 1.4),
+            ),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 10, top: 2),
+              child: Text(
+                c.fix,
+                style: TextStyle(
+                    fontSize: 11, height: 1.4, color: mutedColor(context)),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   // ---------- مين بيتأثر بالجو أكتر ----------
 
   Widget _exposureSection(BuildContext context) {
@@ -419,7 +539,10 @@ class ChartPage extends StatelessWidget {
     final gap = c.instantGapToAmbient(kind);
     final lag = kind == SensorKind.foam ? c.foamLagHours : c.normalLagHours;
     final steady = c.ambientRateSteady;
+    final valid = c.validity.blocking.isEmpty;
     final bigText = pct != null ? '${pct.round()}%' : (steady ? 'ثابت' : '—');
+    // القياس مش صالح: الرقم يفضل معروض بس باهت مش كرقم واثق
+    final bigColor = valid ? color : color.withValues(alpha: 0.45);
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
       decoration: BoxDecoration(
@@ -454,12 +577,12 @@ class ChartPage extends StatelessWidget {
                 fontSize: 64,
                 height: 1.1,
                 fontWeight: FontWeight.bold,
-                color: color,
+                color: bigColor,
               ),
             ),
           ),
           Text(
-            'نسبة العزل من تغيّر الجو',
+            valid ? 'نسبة العزل من تغيّر الجو' : 'نسبة العزل — مؤشر مش نهائي',
             style: TextStyle(fontSize: 11, color: mutedColor(context)),
           ),
           const SizedBox(height: 10),
@@ -467,6 +590,14 @@ class ChartPage extends StatelessWidget {
             context,
             'معدل التغير',
             rate == null ? '—' : '${rate.toStringAsFixed(2)}°/ساعة',
+          ),
+          const SizedBox(height: 4),
+          _mini(
+            context,
+            'مُعامل التخفيض DF',
+            c.decrementFactorOf(kind) == null
+                ? '—'
+                : c.decrementFactorOf(kind)!.toStringAsFixed(2),
           ),
           const SizedBox(height: 4),
           _mini(

@@ -27,6 +27,7 @@ import 'compare.dart';
 import 'experiment.dart';
 import 'experiments_page.dart';
 import 'pdf_report.dart';
+import 'prefs.dart';
 import 'readings_page.dart';
 import 'settings_page.dart';
 
@@ -85,6 +86,8 @@ class AppShellState extends State<AppShell> {
   ExperimentStore? _store;
   List<Experiment> _experiments = [];
   Experiment? _selected;
+  bool _experimentMode = false; // التحليل على التجربة بدل آخر فترة
+  UiPrefsStore? _prefs;
   bool _storeReady = false;
   String? _storeError;
   bool _comparing = false;
@@ -124,13 +127,20 @@ class AppShellState extends State<AppShell> {
     }
     final store = ExperimentStore(dir);
     final list = await store.load();
+    final prefs = UiPrefsStore(dir);
+    final saved = await prefs.load();
     if (!mounted) return;
     setState(() {
       _store = store;
       _experiments = list;
       _storeError = store.error;
       _storeReady = true;
-      _selected = store.openOne;
+      _prefs = prefs;
+      _rangeHours = saved.rangeHours;
+      _experimentMode = saved.experimentMode;
+      _selected = _experimentMode
+          ? (store.openOne ?? (list.isEmpty ? null : list.first))
+          : store.openOne;
     });
   }
 
@@ -288,11 +298,34 @@ class AppShellState extends State<AppShell> {
 
   List<Sample> get _window => windowSamples(_allSamples, _rangeHours, _interval);
 
-  /// القرايات اللي التحليل بيتحسب عليها: التجربة المختارة، أو آخر فترة
+  /// القرايات اللي التحليل بيتحسب عليها: التجربة (لو وضع التجربة) أو آخر فترة
   List<Sample> get _analysisSamples {
     final e = _selected;
-    if (e == null) return _window;
+    if (!_experimentMode || e == null) return _window;
     return experimentSamples(_allSamples, e);
+  }
+
+  /// اختيار الفترة من صفحة الرسم أو الإعدادات.
+  /// null = «التجربة»، ٦/١٢/٢٤ = آخر فترة بالساعات.
+  /// الاختيار بيتحفظ على الجهاز.
+  Future<void> _setRangeMode(int? hours) async {
+    setState(() {
+      if (hours == null) {
+        final pick = _selected ??
+            (_experiments.isEmpty ? null : _experiments.first);
+        if (pick != null) {
+          _experimentMode = true;
+          _selected = pick;
+        }
+      } else {
+        _experimentMode = false;
+        _rangeHours = hours;
+      }
+    });
+    await _prefs?.save(UiPrefs(
+      rangeHours: _rangeHours,
+      experimentMode: _experimentMode,
+    ));
   }
 
   RigComparison _analysisFor(Experiment e) => compareSamples(
@@ -454,8 +487,8 @@ class AppShellState extends State<AppShell> {
         chartPng: png,
         clockLabel:
             _reading?.clock == 'NTP' ? 'وقت من النت' : 'عدّاد تشغيل (مفيش نت)',
-        experimentName: _selected?.name,
-        experimentRange: _selected?.rangeLabel,
+        experimentName: _experimentMode ? _selected?.name : null,
+        experimentRange: _experimentMode ? _selected?.rangeLabel : null,
         stuckSensors: [for (final k in _comparison.stuckSensors) k.label],
       );
       await exportReport(data);
@@ -526,7 +559,10 @@ class AppShellState extends State<AppShell> {
               ),
               ChartPage(
                 samples: _analysisSamples,
-                experiment: _selected,
+                experiment: _experimentMode ? _selected : null,
+                experimentMode: _experimentMode,
+                hasExperiments: _experiments.isNotEmpty,
+                onRangeMode: _setRangeMode,
                 stuckSensors: _comparison.stuckSensors,
                 deviceAnswers: _reading != null,
                 historyError: _historyError,
@@ -569,7 +605,7 @@ class AppShellState extends State<AppShell> {
                 pollSeconds: _pollSeconds,
                 onPollChanged: _setPollSeconds,
                 rangeHours: _rangeHours,
-                onRangeChanged: (v) => setState(() => _rangeHours = v),
+                onRangeChanged: (v) => _setRangeMode(v),
                 intervalSeconds: _interval,
                 clockLabel: clock,
                 boot: r?.boot ?? 0,
