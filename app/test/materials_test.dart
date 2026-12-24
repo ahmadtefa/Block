@@ -15,14 +15,24 @@ void main() {
     test('الأنواع المطلوبة موجودة وبالترتيب', () {
       final labels = kWallMaterials.map((m) => m.label).toList();
       expect(labels.first, contains('طوب رغوي'));
-      expect(labels, contains('بلوك أبيض — حجر سمالوط'));
+      expect(labels, contains('بلوك رغوي'));
+      expect(labels, contains('بلوك سمالوط — قيم منشورة'));
       expect(labels, contains('بلوك أبيض خفيف (AAC 400)'));
       expect(labels, contains('بلوك أسمنتي'));
       expect(labels, contains('طوب طيني'));
       expect(labels.length, greaterThanOrEqualTo(5));
     });
 
-    test('بلوك سمالوط: 600 كجم/م³ وλ 0.18 من قياس الطوبة', () {
+    test('بلوك سمالوط المنشور: 500 كجم/م³ وλ 0.144 بمصدر مذكور', () {
+      final m = materialById('samalout_published')!;
+      expect(m.density, 500);
+      expect(m.lambda, 0.144);
+      expect(m.defaultThickness, 0.20);
+      expect(m.note, contains('shamlangroup'));
+      expect(m.note, contains('الشملان'));
+    });
+
+    test('بلوك رغوي (المقاس): 600 كجم/م³ وλ 0.18 من قياس الطوبة', () {
       final m = materialById('samalout_white')!;
       expect(m.density, 600);
       expect(m.lambda, 0.18);
@@ -74,7 +84,8 @@ void main() {
       expect(c.foam.density, 800);
       expect(c.foam.specificHeat, 900);
       // من غير تعديل: قيم النوع
-      expect(const WallConfig().foam.lambda, kWallMaterials[2].lambda);
+      expect(const WallConfig().foam.lambda,
+          materialById(kDefaultFoamMaterial)!.lambda);
     });
 
     test('بيتحفظ ويترجع زي ما هو', () {
