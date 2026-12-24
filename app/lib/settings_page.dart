@@ -515,6 +515,8 @@ class _WallFieldsState extends State<_WallFields> {
     return DropdownButtonFormField<String>(
       initialValue: current,
       isExpanded: true,
+      // لون القايمة صريح: من غير كده البنود بتطلع نص غامق على خلفية غامقة
+      dropdownColor: cardColor(context),
       decoration: const InputDecoration(
         isDense: true,
         contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
@@ -532,9 +534,10 @@ class _WallFieldsState extends State<_WallFields> {
             value: m.id,
             child: Text(
               m.label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: kArabicFont,
-                fontFamilyFallback: ['Roboto'],
+                fontFamilyFallback: const ['Roboto'],
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
           ),
