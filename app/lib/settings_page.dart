@@ -521,10 +521,23 @@ class _WallFieldsState extends State<_WallFields> {
         border: OutlineInputBorder(),
       ),
       style: TextStyle(
-          fontSize: 13, color: Theme.of(context).colorScheme.onSurface),
+        fontFamily: kArabicFont,
+        fontFamilyFallback: const ['Roboto'],
+        fontSize: 13,
+        color: Theme.of(context).colorScheme.onSurface,
+      ),
       items: [
         for (final m in kWallMaterials)
-          DropdownMenuItem(value: m.id, child: Text(m.label)),
+          DropdownMenuItem(
+            value: m.id,
+            child: Text(
+              m.label,
+              style: const TextStyle(
+                fontFamily: kArabicFont,
+                fontFamilyFallback: ['Roboto'],
+              ),
+            ),
+          ),
       ],
       onChanged: (v) {
         if (v == null) return;
