@@ -60,12 +60,13 @@ const List<WallMaterial> kWallMaterials = [
   WallMaterial(
     id: 'samalout_white',
     label: 'بلوك أبيض — حجر سمالوط',
-    lambda: 0.20,
+    lambda: 0.18,
     density: 600,
     specificHeat: 1000,
     defaultThickness: 0.20,
-    note: 'قيم مرجعية للبلوك الأبيض الخفيف — تتحسّن لو وزنّا طوبة حقيقية '
-        'وحسبنا الكثافة، وتتظبط من «متقدم».',
+    note: 'مبنية على قياس الطوبة بتاعتك: ٦٠×٢٠×٢٠ سم و١٤.٤ كجم → '
+        '٦٠٠ كجم/م³، وλ = 0.18 (المدى المعتمد للكثافة دي ٠.١٥–٠.٢٠). '
+        'مش قيم جدول عام — وتتظبط من «متقدم».',
   ),
   WallMaterial(
     id: 'aac400',

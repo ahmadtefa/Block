@@ -22,14 +22,15 @@ void main() {
       expect(labels.length, greaterThanOrEqualTo(5));
     });
 
-    test('بلوك سمالوط: قيم مرجعية 600 / 0.20 / 1000 وسمك 20 سم + ملاحظة', () {
+    test('بلوك سمالوط: 600 كجم/م³ وλ 0.18 من قياس الطوبة', () {
       final m = materialById('samalout_white')!;
       expect(m.density, 600);
-      expect(m.lambda, 0.20);
+      expect(m.lambda, 0.18);
       expect(m.specificHeat, 1000);
       expect(m.defaultThickness, 0.20);
       expect(m.note, isNotNull);
-      expect(m.note, contains('مرجعية'));
+      expect(m.note, contains('١٤.٤'));
+      expect(m.note, contains('٦٠٠'));
     });
 
     test('كل نوع ليه قيم معقولة', () {
